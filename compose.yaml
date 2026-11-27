@@ -32,6 +32,10 @@ services:
       DB_NAME: ${DB_NAME:-surepay}
       DB_USER: ${DB_USER:-surepay}
       DB_PASSWORD: ${DB_PASSWORD:-surepay}
+      # Off by default; a local verification run can export this before
+      # `docker compose up` to let webhook delivery reach a receiver on
+      # localhost (docs/ARCHITECTURE.md section 6 "Webhook delivery").
+      SUREPAY_WEBHOOKS_ALLOW_LOCAL: ${SUREPAY_WEBHOOKS_ALLOW_LOCAL:-false}
     depends_on:
       postgres:
         condition: service_healthy

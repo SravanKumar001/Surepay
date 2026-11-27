@@ -69,6 +69,13 @@
 			<groupId>org.springframework.security</groupId>
 			<artifactId>spring-security-crypto</artifactId>
 		</dependency>
+		<!-- Webhook delivery (docs/ARCHITECTURE.md section 3): a custom DnsResolver
+		     is the only way to validate a target's resolved address, not just its
+		     hostname, before the connection is made. -->
+		<dependency>
+			<groupId>org.apache.httpcomponents.client5</groupId>
+			<artifactId>httpclient5</artifactId>
+		</dependency>
 
 		<!-- test -->
 		<dependency>

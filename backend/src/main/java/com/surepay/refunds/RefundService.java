@@ -8,6 +8,7 @@ import com.surepay.refunds.repo.RefundRepository;
 import com.surepay.shared.id.IdGenerator;
 import com.surepay.shared.web.ApiException;
 import java.util.List;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,11 +27,14 @@ public class RefundService {
 	private final PaymentService paymentService;
 	private final RefundRepository refunds;
 	private final LedgerPostingService ledger;
+	private final ApplicationEventPublisher events;
 
-	public RefundService(PaymentService paymentService, RefundRepository refunds, LedgerPostingService ledger) {
+	public RefundService(PaymentService paymentService, RefundRepository refunds, LedgerPostingService ledger,
+			ApplicationEventPublisher events) {
 		this.paymentService = paymentService;
 		this.refunds = refunds;
 		this.ledger = ledger;
+		this.events = events;
 	}
 
 	/** {@code amount} null means the full remaining amount (docs/ARCHITECTURE.md section 7). */
@@ -41,6 +45,7 @@ public class RefundService {
 		refunds.insert(id, merchantId, paymentId, application.amount(), reason);
 		ledger.post(merchantId, SourceType.REFUND, id, paymentId, application.amount(), 0,
 				application.payment().description());
+		events.publishEvent(new RefundSucceededEvent(merchantId, id, paymentId, application.amount(), reason));
 		return refunds.findForMerchant(merchantId, id).orElseThrow();
 	}
 

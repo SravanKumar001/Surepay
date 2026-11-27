@@ -94,12 +94,14 @@ public class PaymentService {
 		boolean succeeded = !blocked && result.success();
 
 		String attemptId = IdGenerator.next("att");
-		attempts.insertCardAttempt(attemptId, merchantId, paymentId, succeeded ? "succeeded" : "failed",
-				blocked ? "blocked_by_risk" : result.failureCode(), result.brand(), result.last4(), expMonth,
-				expYear, fingerprint);
+		String failureCode = blocked ? "blocked_by_risk" : result.failureCode();
+		attempts.insertCardAttempt(attemptId, merchantId, paymentId, succeeded ? "succeeded" : "failed", failureCode,
+				result.brand(), result.last4(), expMonth, expYear, fingerprint);
 		risk.recordAssessment(merchantId, attemptId, paymentId, fingerprint, assessment);
+		publishIfFlagged(merchantId, paymentId, attemptId, assessment);
 
-		PaymentRow updated = succeeded ? succeed(merchantId, payment, "card") : reopen(merchantId, paymentId);
+		PaymentRow updated =
+				succeeded ? succeed(merchantId, payment, "card") : reopen(merchantId, paymentId, attemptId, failureCode);
 		return new ConfirmedWithAttempt(updated, attempts.findById(attemptId).orElseThrow());
 	}
 
@@ -116,7 +118,7 @@ public class PaymentService {
 		if (assessment.outcome() == RiskOutcome.BLOCK) {
 			attempts.insertBlockedUpiAttempt(attemptId, merchantId, paymentId, vpa, fingerprint);
 			risk.recordAssessment(merchantId, attemptId, paymentId, fingerprint, assessment);
-			PaymentRow updated = reopen(merchantId, paymentId);
+			PaymentRow updated = reopen(merchantId, paymentId, attemptId, "blocked_by_risk");
 			return new ConfirmedWithAttempt(updated, attempts.findById(attemptId).orElseThrow());
 		}
 
@@ -124,6 +126,7 @@ public class PaymentService {
 		attempts.insertUpiAttempt(attemptId, merchantId, paymentId, vpa, fingerprint, resolveAt);
 		payments.markProcessing(merchantId, paymentId);
 		risk.recordAssessment(merchantId, attemptId, paymentId, fingerprint, assessment);
+		publishIfFlagged(merchantId, paymentId, attemptId, assessment);
 
 		PaymentRow updated = payments.findForMerchant(merchantId, paymentId).orElseThrow();
 		return new ConfirmedWithAttempt(updated, attempts.findById(attemptId).orElseThrow());
@@ -144,7 +147,7 @@ public class PaymentService {
 			succeed(attempt.merchantId(), payment, "upi");
 		} else {
 			attempts.markFailed(attemptId, result.failureCode());
-			reopen(attempt.merchantId(), attempt.paymentId());
+			reopen(attempt.merchantId(), attempt.paymentId(), attemptId, result.failureCode());
 		}
 	}
 
@@ -157,7 +160,9 @@ public class PaymentService {
 					"Only a payment awaiting a payment method can be canceled");
 		}
 		payments.cancel(merchantId, paymentId);
-		return payments.findForMerchant(merchantId, paymentId).orElseThrow();
+		PaymentRow updated = payments.findForMerchant(merchantId, paymentId).orElseThrow();
+		events.publishEvent(new PaymentCanceledEvent(merchantId, paymentId, updated.amount(), updated.currency()));
+		return updated;
 	}
 
 	public record RefundApplication(PaymentRow payment, long amount) {
@@ -220,13 +225,26 @@ public class PaymentService {
 		payments.markSucceeded(merchantId, payment.id(), fee);
 		ledger.post(merchantId, SourceType.PAYMENT, payment.id(), payment.id(), payment.amount(), fee,
 				payment.description());
-		events.publishEvent(new PaymentSucceededEvent(merchantId, payment.id()));
-		return payments.findForMerchant(merchantId, payment.id()).orElseThrow();
+		PaymentRow updated = payments.findForMerchant(merchantId, payment.id()).orElseThrow();
+		events.publishEvent(new PaymentSucceededEvent(merchantId, payment.id(), updated.amount(),
+				updated.currency(), updated.feeAmount(), updated.netAmount()));
+		return updated;
 	}
 
-	private PaymentRow reopen(String merchantId, String paymentId) {
+	private PaymentRow reopen(String merchantId, String paymentId, String attemptId, String failureCode) {
 		payments.reopen(merchantId, paymentId);
-		return payments.findForMerchant(merchantId, paymentId).orElseThrow();
+		PaymentRow updated = payments.findForMerchant(merchantId, paymentId).orElseThrow();
+		events.publishEvent(
+				new PaymentFailedEvent(merchantId, paymentId, attemptId, updated.amount(), updated.currency(),
+						failureCode));
+		return updated;
+	}
+
+	private void publishIfFlagged(String merchantId, String paymentId, String attemptId,
+			RiskService.Assessment assessment) {
+		if (assessment.outcome() == RiskOutcome.FLAG) {
+			events.publishEvent(new RiskFlaggedEvent(merchantId, paymentId, attemptId, assessment.matchedRules()));
+		}
 	}
 
 	private static void validateCardShape(int expMonth, int expYear, String cvc) {

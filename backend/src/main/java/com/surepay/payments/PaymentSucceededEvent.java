@@ -8,5 +8,6 @@ package com.surepay.payments;
  * {@code @EventListener} (not {@code @TransactionalEventListener}) is what
  * keeps a listener in the same transaction as the publish.
  */
-public record PaymentSucceededEvent(String merchantId, String paymentId) {
+public record PaymentSucceededEvent(
+		String merchantId, String paymentId, long amount, String currency, long feeAmount, long netAmount) {
 }

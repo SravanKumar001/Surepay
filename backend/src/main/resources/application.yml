@@ -58,3 +58,13 @@ surepay:
   # payment link URL. Compose's web port by default; set SUREPAY_PUBLIC_BASE_URL
   # to the real origin outside local development.
   public-base-url: ${SUREPAY_PUBLIC_BASE_URL:http://localhost:8081}
+  # AES-256-GCM key for webhook secrets at rest (docs/ARCHITECTURE.md section
+  # 6 "Security"). Same sandbox-default convention as the HMAC key above.
+  encryption-key: ${SUREPAY_ENCRYPTION_KEY:local-dev-encryption-key-not-for-real-deployment}
+  webhooks:
+    # Off by default (docs/ARCHITECTURE.md section 6): a webhook target that
+    # resolves to a loopback, private, link-local or multicast address is
+    # refused at connect time unless this is explicitly turned on, which a
+    # real deployment never should. Local verification (this app's own IT
+    # tests, and a demo against a receiver on localhost) sets this true.
+    allow-local: ${SUREPAY_WEBHOOKS_ALLOW_LOCAL:false}

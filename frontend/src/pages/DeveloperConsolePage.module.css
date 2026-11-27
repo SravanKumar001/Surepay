@@ -1,0 +1,149 @@
+.pageHeader {
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--olive-deep);
+}
+
+.pageTitle {
+  font-family: var(--font-serif);
+  font-size: 32px;
+  line-height: 38px;
+  margin: 0;
+  color: var(--ink);
+}
+
+.statusLine {
+  margin-top: var(--space-4);
+  font-size: 13px;
+}
+
+.statusLine[data-kind='error'] {
+  color: var(--danger);
+}
+
+.skeleton {
+  margin-top: var(--space-8);
+  height: 200px;
+  background: var(--sage);
+  border-radius: var(--radius-control);
+}
+
+.section {
+  margin-top: var(--space-10);
+}
+
+.sectionTitle {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0 0 var(--space-4);
+}
+
+.empty {
+  margin-top: var(--space-4);
+  color: var(--ink-soft);
+}
+
+.addForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.eventFieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  border: 1px solid var(--olive-muted);
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-3);
+}
+
+.selectLabel {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.checkboxLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 13px;
+  font-family: var(--font-mono);
+}
+
+.table {
+  width: 100%;
+  margin-top: var(--space-4);
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.table th {
+  text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-soft);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--olive-deep);
+}
+
+.table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--sage);
+  vertical-align: middle;
+}
+
+.row {
+  cursor: pointer;
+}
+
+.row:hover {
+  background: color-mix(in srgb, var(--sage) 40%, transparent);
+}
+
+.rowActions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.attemptList {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-2) 0;
+  font-size: 13px;
+  font-family: var(--font-mono);
+}
+
+.secretReveal {
+  margin-top: var(--space-6);
+  background: var(--white);
+  border: 1px solid var(--olive-deep);
+  border-radius: var(--radius-panel);
+  padding: var(--space-5);
+}
+
+.secretLabel {
+  margin: 0 0 var(--space-2);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.secretRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.secretWarning {
+  margin: var(--space-2) 0 var(--space-3);
+  font-size: 13px;
+  color: var(--danger);
+}

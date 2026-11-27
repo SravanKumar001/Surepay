@@ -10,6 +10,7 @@ import { PaymentDetailPage } from './pages/PaymentDetailPage'
 import { LedgerPage } from './pages/LedgerPage'
 import { RefundsListPage } from './pages/RefundsListPage'
 import { RiskPage } from './pages/RiskPage'
+import { DeveloperConsolePage } from './pages/DeveloperConsolePage'
 import { CheckoutPage } from './pages/CheckoutPage'
 import { PaymentLinkPage } from './pages/PaymentLinkPage'
 
@@ -81,6 +82,16 @@ export default function App() {
               <ProtectedRoute>
                 <AppLayout>
                   <RiskPage />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/app/developers"
+            element={
+              <ProtectedRoute>
+                <AppLayout>
+                  <DeveloperConsolePage />
                 </AppLayout>
               </ProtectedRoute>
             }

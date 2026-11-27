@@ -1,6 +1,6 @@
 # SurePay progress
 
-**Current:** Phase 07 complete. **Next:** Phase 08 (Signed webhooks) — not started until instructed.
+**Current:** Phase 08 complete. **Next:** Phase 09 (Financial analytics) — not started until instructed.
 
 | Phase | Status |
 |---|---|
@@ -12,7 +12,7 @@
 | 05 Checkout and payment links | Complete (2026-11-27) |
 | 06 Refunds | Complete (2026-11-27) |
 | 07 Fraud detection | Complete (2026-11-27) |
-| 08 Signed webhooks | Not started |
+| 08 Signed webhooks | Complete (2026-11-28) |
 | 09 Analytics | Not started |
 | 10 Hardening and release | Not started |
 
@@ -164,10 +164,30 @@
 - **`MerchantPrincipal` gained an `apiKey` flag** and `MerchantContext.requireSession()`: nothing before this phase needed to tell a bearer-key caller apart from a cookie session once authenticated, but 07.4 requires it. Session-issued principals set it `false`; `ApiKeyService.authenticate` sets it `true`.
 - **No dedicated instrument-blocklist form in the dashboard**: blocklisting "by instrument" needs an existing `attempt_id`, which the UI doesn't surface as a copyable value anywhere yet; the API supports it fully (`RiskFlowIT.blocklistBlocksByEmailAndByInstrumentAndNeverPostsALedgerEntry`) and the dashboard covers the email form, which is the common case.
 
+## Phase 08 evidence
+
+| Criterion | Result |
+|---|---|
+| 08.1 A local receiver verifies the signature; a tampered body fails | Pass — `WebhookDeliveryFlowIT.aLocalReceiverVerifiesTheSignatureAndATamperedBodyFails` recomputes the HMAC over the exact received body and confirms it matches, and that appending one character breaks it; confirmed again live against a real local receiver through the full Docker Compose stack, with the signature independently recomputed in Python and matched byte for byte |
+| 08.2 Events exist if and only if the business transaction committed | Pass — `WebhookDeliveryFlowIT.eventsExistIfAndOnlyIfThePaymentTransactionCommitted`: an unrecognised test instrument rolls the whole confirm back (422, zero events), while a real decline — a committed outcome — produces exactly one `payment.failed` event |
+| 08.3 Retry schedule and final failure verified with a controllable clock; resend works | Pass — `WebhookDeliveryFlowIT.theRetryScheduleRunsToFinalFailureThenAResendSucceeds`: a `Clock` bean overridden in tests (the real `@Scheduled` trigger disabled via `surepay.webhooks.delivery-worker-enabled=false` so only the test's own ticks run) drives all 6 attempts (1 m, 5 m, 30 m, 2 h, 12 h, then `failed`) with no real waiting; a manual resend afterwards resets the delivery to a fresh cycle and it succeeds |
+| 08.4 Crash during delivery leads to redelivery, not loss | Pass — `WebhookDeliveryFlowIT.aLeaseThatExpiresBeforeSendingCompletesIsReclaimedNotLost`: a delivery claimed (leased) but never completed — simulating a crash right after the claim — is reclaimed once its lease expires and is then delivered exactly once |
+| 08.5 Private, loopback, link-local and redirecting targets are refused when the local flag is off | Pass — `SsrfGuardTest` (loopback, private, link-local, multicast and the cloud metadata address all refused; permitted only when local delivery is explicitly on) and `WebhookEndpointFlowIT.httpAndPrivateAddressTargetsAreRejectedButHttpsIsAccepted` (both checked with the real default, `allow-local = false`); `WebhookDeliveryFlowIT.redirectsAreNotFollowedAndCountAsAFailedAttempt` confirms a 302 is received but never followed and counts as a failed attempt |
+| 08.6 Secrets are encrypted at rest and rotation takes effect | Pass — `WebhookEndpointFlowIT.theSecretIsShownOnceAndEncryptedAtRestAndRotationChangesIt`: the stored `secret_ciphertext` never contains the raw secret, the secret is absent from every response except create/rotate, and rotation issues a different secret while the old one would no longer verify a signature |
+
+**What exists:** `webhooks` module — events (`payment.succeeded`, `payment.failed`, `payment.canceled`, `refund.succeeded`, `risk.flagged`) recorded as a transactional outbox by a plain `@EventListener` in the same transaction as the triggering change in `payments`/`refunds`; webhook endpoint management with AES-256-GCM-encrypted secrets and rotation; a delivery worker that claims due deliveries with `SELECT … FOR UPDATE SKIP LOCKED`, leases and commits before ever opening an HTTP connection, signs with `SurePay-Signature: t=…,v1=…`, and retries on the documented schedule to a final `failed` state; manual resend; a custom `DnsResolver` that refuses to connect to a resolved loopback, private, link-local or multicast address unless local delivery is explicitly enabled. Frontend: `/app/developers`, combining API key management (built in Phase 04 but never given a screen), webhook endpoint configuration with a one-time secret reveal, and an event/delivery log with a resend action.
+
+**Decisions / corrections made during this phase:**
+- **`payments` and `refunds` publish events carrying their own flat payload fields**, not just ids: `webhooks` builds each event's `data.object` straight from the event record via Jackson, so it never needs to re-read `payments.domain`/`refunds.domain` row types and its `allowedDependencies` stays exactly what Phase 06's placeholder already declared (`payments`, `refunds`, nothing from either module's `domain` package).
+- **`risk.flagged` is published by `payments`, not by `risk`**: docs/ARCHITECTURE.md section 2 names only `payments` and `refunds` as event publishers; `payments` already receives the risk assessment outcome from `risk.assess()`, so it is the natural publisher, and `webhooks` never needs a dependency on `risk` at all.
+- **Every timestamp that decides what's "due" is computed from an injected `Clock`, never the database's `now()`** (delivery creation, the retry schedule, and resend's immediate re-queue) — mixing the two caused real, if small, clock skew between the Testcontainers Postgres instance and the test JVM to make a brand-new delivery look "not due yet" in one early test run. A single consistent clock removed the whole class of bug, and the same bean is what Phase 08's "controllable clock" requirement needed anyway.
+- **The real `@Scheduled` trigger is split from the callable delivery logic**, gated by `surepay.webhooks.delivery-worker-enabled` (default on, off in the webhook IT tests): without this, the live background scheduler — running in the very same Spring context as the test, on the same overridden clock — raced with the test's own explicit calls and made the retry-schedule assertions flaky.
+- **`enabled_events` is stored as `jsonb`, not the architecture doc's literal `text[]`**: the rest of this schema already stores small string lists as jsonb (`payments.metadata`, `risk_assessments.matched_rules`) with a proven cast-to/from-text read/write path; a native Postgres array would have needed new, unproven JDBC array-binding code for no behavioural difference at the API layer.
+- **`MerchantPrincipal` already had an `apiKey` flag from Phase 07**: webhook endpoint management reuses `MerchantContext.requireSession()` unchanged, so the same "API keys cannot configure this" guarantee risk rules have now also covers webhook endpoints, matching the architecture's API table (every webhook-endpoint and resend route is `S` only; events and deliveries stay `S K`, readable by key like payments).
+
 ## Open items
 - No GitHub remote yet — needed for ROADMAP criterion 10.6 (CI actually green on GitHub Actions). The workflow file exists and its steps were run locally with the same commands.
 - Visual browser verification deferred — no GUI browser tool available in this session; verified instead via the live Compose stack over `curl` and via component tests. Flag this to the user if an actual screenshot/visual check is wanted.
-- No dedicated API-key UI yet (see Decisions above) — arrives with webhooks per `docs/ARCHITECTURE.md`'s route grouping.
 - No merchant-side payment-links management UI yet (see Phase 05 Decisions) — `/app/links` arrives once that screen exists.
 - No instrument-blocklist form in the dashboard yet (see Phase 07 Decisions) — the API fully supports it; the UI covers blocking by email.
 
@@ -195,3 +215,4 @@ None.
 - 2026-11-27: Phase 05 complete — hosted checkout sessions and payment links, the public payer API, same-transaction session completion, the session-expiry job, and the public `/pay/:sessionId` and `/l/:slug` pages; verified with real backend tests (56/56 total), frontend tests (16/16), and a live Docker Compose run of both the session and payment-link flows through nginx. Docker Desktop was found manually paused mid-phase; the user resumed it rather than having it restarted unilaterally.
 - 2026-11-27: Phase 06 complete — full and partial refunds reusing the payments module's own lock and idempotency, the refund-side ledger posting from Phase 03, and the `/app/payments/:id` refund panel plus the new `/app/refunds` list page; verified with real backend tests (62 total, 0 failures), frontend tests (17/17), and a live Docker Compose run confirming a full refund drives the merchant's balance negative by the un-returned fee.
 - 2026-11-27: Phase 07 complete — deterministic fraud rules (amount, attempt/decline velocity, blocklist) evaluated before every confirm, the always-blocked test instrument, a safe/fraud review queue, and the new `/app/risk` dashboard; verified with real backend tests (71 total, 0 failures, including the deliberate-violation module boundary check), frontend tests (19/19), and a live Docker Compose run of a block (zero ledger entries), a flag (payment still succeeds, assessment queued for review), a review action, and a rejected API-key call, all through nginx.
+- 2026-11-28: Phase 08 complete — the transactional-outbox event log, encrypted-and-rotatable webhook secrets, the SSRF-guarded signed delivery worker with its documented retry schedule and manual resend, and the new `/app/developers` console (API keys, webhook endpoints, event/delivery log); verified with real backend tests (86 total, 0 failures), frontend tests (21/21), and a live Docker Compose run against a real local receiver (via `host.docker.internal`) with the real, unmodified `@Scheduled` worker delivering automatically and the signature independently recomputed and matched in Python.
