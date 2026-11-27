@@ -13,7 +13,10 @@ application-local.yaml
 application-local.properties
 docker-compose.override.yml
 compose.override.yaml
-.claude/settings.local.json
+
+# Local tool-specific instruction loaders (never committed; see AGENTS.md)
+.claude/
+CLAUDE.md
 
 # Java / Maven
 target/

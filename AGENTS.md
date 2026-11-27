@@ -41,6 +41,12 @@ npm run build
 ```
 **Everything** (from the repo root): `docker compose up --build`. Services: `web` (http://localhost:8081), `backend` (http://localhost:8080), `postgres` (localhost:5433), `redis` (localhost:6379) — ports overridable via `.env` (copy from `.env.example`).
 
+## Repository identity and attribution
+- This file is `AGENTS.md`, not `CLAUDE.md`. A tool that specifically needs a `CLAUDE.md` gets a local, git-ignored loader file containing only `@AGENTS.md`; never commit that loader or any other tool-specific instruction file.
+- Never mention AI, any model name, or any AI-tool name in project files: documentation, code, comments, commit messages, the UI, or contributor sections. Describe the project and its history in its own terms.
+- Do not add co-author tags or similar attribution to commits or pull requests.
+- Legally required disclosures and license notices are preserved regardless of the above (none exist in this repository yet; if one is added, keep it verbatim).
+
 ## Working rules
 - Work autonomously inside this workspace. Ask only for genuine blockers: missing credentials or accounts, administrator rights, paid services, destructive or outward-facing actions, or a requirement that cannot be met as written.
 - Commit or push only when the user asks.

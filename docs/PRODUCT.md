@@ -8,15 +8,17 @@ A Stripe-inspired sandbox payment infrastructure platform. A merchant can sign u
 - **Integrating developer:** uses API keys, the REST API and webhooks.
 - **Payer:** pays on hosted checkout, without an account.
 
-**Out of scope (v1):** real money or networks, live mode, currencies other than INR, saved cards and customers, subscriptions, authorize-then-capture, 3-D Secure, disputes, payouts and settlement, teams and roles, client-side SDKs and publishable keys, outbound email, password reset.
+**Out of scope (v1):** real money or networks, live mode, currencies other than INR, saved cards and customers, subscriptions, authorize-then-capture, 3-D Secure, disputes, payouts and settlement, multi-user merchant accounts (invites, teams), client-side SDKs and publishable keys, outbound email, password reset.
 
 ## 2. Functional requirements
 
 ### Authentication (FR-AUTH)
 1. Register with business name, email and password (12 to 72 bytes). Email is unique, case-insensitive.
-2. Log in and log out. Sessions are server-side and revocable.
+2. Log in and log out. Login issues a short-lived access token and a longer-lived refresh token, both server-tracked and revocable; the refresh token rotates on every use.
 3. Failed logins are rate limited and don't reveal whether an email exists.
-4. One user per merchant account.
+4. One user per merchant account, carrying a role (`owner` for every account in v1). The role exists so an endpoint can require a specific role; it does not imply multiple users share a merchant account, which stays out of scope.
+5. View and update the merchant profile: business name and fee rates.
+6. Security-relevant actions (register, login, logout, failed login, token refresh, profile change) are recorded in an audit log the merchant can read.
 
 ### API keys (FR-KEY)
 1. Create named secret keys (`sk_test_…`). The full key is shown once.

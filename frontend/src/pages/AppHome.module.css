@@ -1,0 +1,111 @@
+.page {
+  min-height: 100svh;
+  background: var(--linen);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-4) var(--space-12);
+  border-bottom: 1px solid var(--sage);
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.wordmark {
+  font-family: var(--font-serif);
+  font-size: 20px;
+  color: var(--ink);
+}
+
+.sandbox {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.merchantName {
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.content {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: var(--space-12) var(--space-4);
+}
+
+.panel {
+  background: var(--white);
+  border: 1px solid var(--sage);
+  border-radius: var(--radius-panel);
+  padding: var(--space-8);
+}
+
+.panelTitle {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0 0 var(--space-6);
+  color: var(--ink);
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--sage);
+  font-size: 14px;
+}
+
+.row:first-of-type {
+  border-top: none;
+}
+
+.rowLabel {
+  color: var(--ink-soft);
+}
+
+.rowValue {
+  font-variant-numeric: tabular-nums;
+}
+
+.editActions {
+  margin-top: var(--space-6);
+  display: flex;
+  gap: var(--space-3);
+}
+
+.statusLine {
+  margin-top: var(--space-4);
+  font-size: 13px;
+}
+
+.statusLine[data-kind='success'] {
+  color: var(--success);
+}
+.statusLine[data-kind='error'] {
+  color: var(--danger);
+}
+
+.skeleton {
+  height: 16px;
+  background: var(--sage);
+  border-radius: var(--radius-control);
+  width: 60%;
+}
+
+.loadingRow {
+  padding: var(--space-3) 0;
+}

@@ -11,7 +11,7 @@ import org.springframework.context.annotation.Import;
 
 /**
  * Integration test against real PostgreSQL and Redis (Testcontainers), per
- * CLAUDE.md testing rules: proves the application actually connects to both,
+ * AGENTS.md testing rules: proves the application actually connects to both,
  * not that the beans merely exist. {@link HealthEndpoint} aggregates both the
  * datasource and Redis health indicators.
  */

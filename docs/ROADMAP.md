@@ -10,7 +10,7 @@ A phase is complete only when **every** criterion is verified and recorded in `d
 - G5: docs and progress updated; self-review findings fixed.
 
 ## Phase 00 — Foundations
-- 00.1 `CLAUDE.md` and the five documents exist.
+- 00.1 `AGENTS.md` and the five documents exist.
 - 00.2 Every core feature has requirements and a roadmap phase.
 - 00.3 Schema and API contracts cover every requirement.
 - 00.4 Design contrast values are measured.
@@ -19,20 +19,22 @@ A phase is complete only when **every** criterion is verified and recorded in `d
 ## Phase 01 — Platform skeleton
 Backend and frontend scaffolds, Compose (PostgreSQL, Redis, backend, web), Flyway, module boundaries, error format, request IDs, structured logs, design tokens and base components, CI workflow.
 - 01.1 `docker compose up --build` gives healthy services; the SPA loads and reaches the health endpoint through `/api`.
-- 01.2 Maven wrapper and frontend scripts run from a clean checkout; commands written into `CLAUDE.md`.
+- 01.2 Maven wrapper and frontend scripts run from a clean checkout; commands written into `AGENTS.md`.
 - 01.3 A module boundary test fails on a deliberate violation (then reverted).
 - 01.4 Integration test starts against real PostgreSQL and Redis.
 - 01.5 Fonts self-hosted; ₹ renders in the intended font.
 - 01.6 CI steps pass locally; `.env.example` present; no secrets tracked.
 
-## Phase 02 — Merchant authentication and API keys
-FR-AUTH, FR-KEY; sessions, CSRF, bearer keys, rate limiting, tenant context; auth and developer-key screens; app shell.
+## Phase 02 — Merchant authentication
+FR-AUTH; access/refresh tokens with rotation and revocation, CSRF, rate limiting, audit log, merchant context; login, registration and the merchant-profile screen. API keys (FR-KEY) move to Phase 04, where the API first needs bearer-key auth.
 - 02.1 Register, log in, log out work in the browser.
-- 02.2 Passwords and keys are stored only hashed; the key is shown once.
-- 02.3 Revoked key and ended session get 401.
-- 02.4 Unsafe session requests without CSRF token get 403.
-- 02.5 Login rate limit returns 429; responses don't reveal account existence.
-- 02.6 Merchant A cannot see or revoke merchant B's keys (404).
+- 02.2 Passwords are stored only hashed (BCrypt); refresh tokens are hashed at rest.
+- 02.3 An ended session (logout) and an expired access token both get 401.
+- 02.4 Refresh-token reuse (an already-rotated token presented again) revokes its whole rotation family.
+- 02.5 Unsafe, cookie-authenticated requests without a matching CSRF header get 403; login/register/refresh/logout are exempt.
+- 02.6 Login rate limit returns 429; invalid-credential responses don't reveal whether the email exists.
+- 02.7 Merchant A cannot see or change merchant B's profile.
+- 02.8 Security-relevant events appear in the merchant's own audit log, scoped to that merchant only.
 
 ## Phase 03 — Ledger and idempotency
 FR-LED; ledger schema, posting service, triggers, balance and history API; idempotency component.
@@ -44,7 +46,7 @@ FR-LED; ledger schema, posting service, triggers, balance and history API; idemp
 - 03.6 A forced failure mid-operation leaves no partial rows.
 
 ## Phase 04 — Payments and transaction management
-FR-PAY, FR-TXN (except risk, refund and event panels), card and UPI simulator, payments list, detail, ledger screen, CSV export.
+FR-PAY, FR-TXN (except risk, refund and event panels), card and UPI simulator, payments list, detail, ledger screen, CSV export. Also FR-KEY (API keys, deferred from Phase 02): the API needs bearer-key auth starting here.
 - 04.1 Every test instrument in `docs/PRODUCT.md` gives its documented result (`4100…0019` in Phase 07).
 - 04.2 Other card numbers and UPI IDs are rejected; no PAN or CVC appears in database or logs.
 - 04.3 Concurrent confirms yield at most one successful attempt and one ledger posting.
@@ -52,6 +54,7 @@ FR-PAY, FR-TXN (except risk, refund and event panels), card and UPI simulator, p
 - 04.5 UPI resolves without a client connected and survives a backend restart.
 - 04.6 Filters, search, pagination and export are correct and merchant-scoped; export neutralises formulas.
 - 04.7 Ledger reconciles: balance equals the sum of succeeded payments minus fees.
+- 04.8 API keys are stored only hashed; the secret is shown once; a revoked key gets 401; merchant A cannot see or revoke merchant B's keys (404).
 
 ## Phase 05 — Hosted checkout and payment links
 FR-CHK, FR-LINK.

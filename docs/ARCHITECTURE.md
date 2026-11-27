@@ -57,8 +57,10 @@ All tables have `created_at timestamptz not null`. `merchant_id` is `not null` o
 
 ### identity
 - `merchants` (id, name, card_fee_bps int default 200, upi_fee_bps int default 0) — bps checked 0..10000
-- `merchant_users` (id, merchant_id unique, email unique lowercase, password_hash)
-- `api_keys` (id, merchant_id, name, secret_hash unique, prefix, last4, last_used_at?, revoked_at?) — SHA-256 of a high-entropy key
+- `merchant_users` (id, merchant_id unique, email unique lowercase, password_hash, role default `'owner'`) — one row per merchant (docs/PRODUCT.md FR-AUTH.4); `role` exists for a future second role (e.g. a risk reviewer), not for multi-user accounts
+- `refresh_tokens` (id, merchant_id, user_id, token_hash unique, family_id, expires_at, revoked_at?, replaced_by_id?, user_agent?, ip_address?) — SHA-256 of the raw token; `family_id` ties a rotation chain together
+- `audit_log` (id bigint identity, merchant_id, user_id?, event_type, ip_address?, user_agent?, metadata jsonb) — security-relevant events (docs/PRODUCT.md FR-AUTH.6); only for events tied to a known merchant
+- `api_keys` (id, merchant_id, name, secret_hash unique, prefix, last4, last_used_at?, revoked_at?) — SHA-256 of a high-entropy key; added in Phase 04 when the API first needs bearer-key auth
 
 ### payments
 - `payments` (id, merchant_id, amount, currency, status, source `api|checkout|payment_link`, description?, customer_email?, metadata jsonb, amount_refunded default 0, fee_amount default 0, succeeded_at?, canceled_at?, updated_at)
@@ -145,7 +147,7 @@ Evaluated from PostgreSQL inside the confirm transaction. Under simultaneous att
 - 10 s timeout, no redirects, response body discarded. Resolved addresses that are loopback, private, link-local, multicast or metadata are refused at connect time; an explicit local-development flag (off by default) permits them.
 
 ### Security
-- Dashboard: `HttpOnly`, `SameSite=Lax` session cookie (`Secure` outside local), CSRF token on unsafe methods.
+- Dashboard: access token (`sp_at`, ~15 min, Redis-backed) and refresh token (`sp_rt`, 30 days, hashed at rest in Postgres, rotates on every use) as `HttpOnly`, `SameSite=Lax`, `Path=/` cookies; a third, non-`HttpOnly` cookie (`sp_csrf`) is echoed back as `X-CSRF-Token` on unsafe methods (double-submit). `Secure` is controlled by `SUREPAY_COOKIES_SECURE` (default off): everywhere this runs today is plain HTTP on literal `localhost`, which real browsers treat as a secure context but other HTTP clients do not — turn it on once there's a real HTTPS origin. Refresh-token reuse (an already-rotated token presented again) revokes its whole rotation family.
 - API: `Authorization: Bearer sk_test_…`; no CSRF.
 - Redis rate limits on login, registration, public checkout and per API key. If Redis is down, these requests return 503.
 - Webhook secrets encrypted with AES-256-GCM; key from `SUREPAY_ENCRYPTION_KEY`. The app refuses to start without required secrets.
@@ -155,7 +157,7 @@ Evaluated from PostgreSQL inside the confirm transaction. Under simultaneous att
 ## 7. API contracts
 Base path `/api`. JSON, `snake_case`. Amounts are integer paise.
 
-**Auth column:** `S` session, `K` secret key, `P` public.
+**Auth column:** `S` access-token cookie, `K` secret key, `P` public.
 
 **Errors**
 ```json
@@ -168,11 +170,14 @@ Base path `/api`. JSON, `snake_case`. Amounts are integer paise.
 ### Endpoints
 | Method and path | Auth | Notes |
 |---|---|---|
-| POST `/v1/auth/register` | P | business_name, email, password |
-| POST `/v1/auth/login` · `/logout` | P · S | |
-| GET `/v1/auth/me` | S | user and merchant; issues CSRF token |
-| GET, POST `/v1/api_keys` | S | POST returns `secret` once |
-| DELETE `/v1/api_keys/{id}` | S | revoke |
+| POST `/v1/auth/register` · `/login` | P | both set the three auth cookies; CSRF-exempt |
+| POST `/v1/auth/refresh` | refresh cookie | rotates the refresh token; CSRF-exempt |
+| POST `/v1/auth/logout` | S | revokes both tokens; CSRF-exempt |
+| GET `/v1/auth/me` | S | current user and merchant |
+| GET `/v1/merchants/me` · PATCH | S | PATCH requires the `owner` role; `name, card_fee_bps, upi_fee_bps` |
+| GET `/v1/audit_log` | S | this merchant's own security events, newest first |
+| GET, POST `/v1/api_keys` | S | POST returns `secret` once; added in Phase 04 |
+| DELETE `/v1/api_keys/{id}` | S | revoke; added in Phase 04 |
 | POST `/v1/payments` | S K | idempotent |
 | GET `/v1/payments` | S K | `status, method, created_gte, created_lte, amount_gte, amount_lte, q` |
 | GET `/v1/payments/export` | S | CSV, same filters |

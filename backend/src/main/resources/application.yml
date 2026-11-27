@@ -1,6 +1,8 @@
 spring:
   application:
     name: surepay-backend
+  jackson:
+    property-naming-strategy: SNAKE_CASE
   threads:
     virtual:
       enabled: true
@@ -38,3 +40,13 @@ management:
 logging:
   pattern:
     console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level [%X{requestId}] %logger{36} - %msg%n"
+
+surepay:
+  cookies:
+    # Everywhere this app runs today (dev, Docker Compose, CI) is plain HTTP
+    # on literal "localhost". Real browsers treat that as a secure context
+    # and still honour the Secure flag, but nothing else does (our own IT
+    # tests included), so a Secure cookie would simply never come back.
+    # Set this true (SUREPAY_COOKIES_SECURE=true) once there is a real
+    # HTTPS origin in front of the app.
+    secure: ${SUREPAY_COOKIES_SECURE:false}

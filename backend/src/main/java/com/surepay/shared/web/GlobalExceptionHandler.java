@@ -15,21 +15,25 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * Translates exceptions into the fixed error shape from
- * docs/ARCHITECTURE.md section 7. Module-specific business exceptions get
- * their own handlers starting Phase 02; this class only covers the request
- * plumbing every module shares.
+ * docs/ARCHITECTURE.md section 7. Modules throw {@link ApiException} for
+ * business-rule failures rather than writing their own handlers.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+	@ExceptionHandler(ApiException.class)
+	public ResponseEntity<ApiError> onApiException(ApiException ex) {
+		return error(ex.status(), ex.type(), ex.code(), ex.getMessage(), ex.param());
+	}
+
 	@ExceptionHandler(MethodArgumentNotValidException.class)
 	public ResponseEntity<ApiError> onValidation(MethodArgumentNotValidException ex) {
 		FieldError fieldError = ex.getBindingResult().getFieldError();
 		String param = fieldError != null ? fieldError.getField() : null;
 		String message = fieldError != null ? fieldError.getDefaultMessage() : "Validation failed";
-		return error(HttpStatus.UNPROCESSABLE_ENTITY, "invalid_request_error", "validation_error", message, param);
+		return error(HttpStatus.UNPROCESSABLE_CONTENT, "invalid_request_error", "validation_error", message, param);
 	}
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)
