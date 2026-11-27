@@ -1,0 +1,75 @@
+/* Design tokens from docs/DESIGN.md. Components read these custom
+   properties; nothing hardcodes a colour or size outside this file. */
+:root {
+  /* Brand palette */
+  --olive-deep: #414b32;
+  --olive-muted: #858e70;
+  --sage: #dadfd0;
+  --linen: #f4f1e8;
+  --white: #ffffff;
+
+  /* Derived */
+  --ink: #1f2418;
+  --ink-soft: #5a624a;
+  --olive-press: #2f3724;
+  --success: #3d6636;
+  --warning: #7a5200;
+  --danger: #93392b;
+
+  /* Type */
+  --font-serif: 'Instrument Serif', Georgia, serif;
+  --font-sans: 'Geist Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  /* Space */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-24: 96px;
+
+  /* Shape */
+  --radius-control: 4px;
+  --radius-panel: 6px;
+
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+}
+
+body {
+  background: var(--linen);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 23px;
+}
+
+code,
+pre,
+.mono {
+  font-family: var(--font-mono);
+}
+
+:focus-visible {
+  outline: 2px solid var(--olive-deep);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
