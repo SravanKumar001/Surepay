@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.regex.Pattern;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,25 +39,35 @@ public class PaymentService {
 	private final MerchantRepository merchants;
 	private final LedgerPostingService ledger;
 	private final HmacKeyProvider hmac;
+	private final ApplicationEventPublisher events;
 
 	public PaymentService(PaymentRepository payments, PaymentAttemptRepository attempts,
-			MerchantRepository merchants, LedgerPostingService ledger, HmacKeyProvider hmac) {
+			MerchantRepository merchants, LedgerPostingService ledger, HmacKeyProvider hmac,
+			ApplicationEventPublisher events) {
 		this.payments = payments;
 		this.attempts = attempts;
 		this.merchants = merchants;
 		this.ledger = ledger;
 		this.hmac = hmac;
+		this.events = events;
 	}
 
 	@Transactional
 	public PaymentRow create(String merchantId, long amount, String description, String customerEmail,
 			String metadataJson) {
+		return create(merchantId, amount, description, customerEmail, metadataJson, "api");
+	}
+
+	/** {@code source} is one of {@code api|checkout|payment_link} (docs/ARCHITECTURE.md section 5). */
+	@Transactional
+	public PaymentRow create(String merchantId, long amount, String description, String customerEmail,
+			String metadataJson, String source) {
 		if (amount < 100 || amount > 100_000_000) {
 			throw ApiException.of(HttpStatus.UNPROCESSABLE_CONTENT, "invalid_request_error", "amount_out_of_range",
 					"Amount must be between ₹1.00 and ₹10,00,000.00", "amount");
 		}
 		String id = IdGenerator.next("pay");
-		payments.insert(id, merchantId, amount, description, customerEmail, metadataJson);
+		payments.insert(id, merchantId, amount, description, customerEmail, metadataJson, source);
 		return payments.findForMerchant(merchantId, id).orElseThrow();
 	}
 
@@ -159,6 +170,7 @@ public class PaymentService {
 		payments.markSucceeded(merchantId, payment.id(), fee);
 		ledger.post(merchantId, SourceType.PAYMENT, payment.id(), payment.id(), payment.amount(), fee,
 				payment.description());
+		events.publishEvent(new PaymentSucceededEvent(merchantId, payment.id()));
 		return payments.findForMerchant(merchantId, payment.id()).orElseThrow();
 	}
 

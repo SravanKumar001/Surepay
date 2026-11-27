@@ -1,6 +1,6 @@
 # SurePay progress
 
-**Current:** Phase 04 complete. **Next:** Phase 05 (Checkout and payment links) — not started until instructed.
+**Current:** Phase 05 complete. **Next:** Phase 06 (Refunds) — not started until instructed.
 
 | Phase | Status |
 |---|---|
@@ -9,7 +9,7 @@
 | 02 Merchant authentication | Complete (2026-11-27) |
 | 03 Ledger and idempotency | Complete (2026-11-27) |
 | 04 Payments and transactions | Complete (2026-11-27) |
-| 05 Checkout and payment links | Not started |
+| 05 Checkout and payment links | Complete (2026-11-27) |
 | 06 Refunds | Not started |
 | 07 Fraud detection | Not started |
 | 08 Signed webhooks | Not started |
@@ -107,10 +107,32 @@
 - **Phase 03's ledger tests now insert a real `payments` row** before posting, since `ledger_transactions.payment_id` carries a real foreign key as of this phase's migration — they used to post against synthetic, unbacked ids.
 - **Pagination cursor for payments/ledger lists lives in component state, not the URL**; filters do live in the URL (`docs/DESIGN.md`: "state kept in the URL"). Revisiting a filtered link returns to its first page, which is an acceptable trade avoiding a cursor-stack-in-URL scheme that no other Phase 00 doc called for.
 
+## Phase 05 evidence
+
+| Criterion | Result |
+|---|---|
+| 05.1 End-to-end: API session → pay by card and by UPI → redirect | Pass — `CheckoutFlowIT.endToEndSessionPaysByCardAndCompletesTheSession` and `.endToEndSessionPaysByUpiAfterTheResolverRuns`; confirmed again live through nginx (`curl`) for the card path, including the session reaching `completed` with no extra call beyond `confirm`, via the same-transaction `PaymentSucceededEvent` listener |
+| 05.2 Decline then retry succeeds on the same session | Pass — `CheckoutFlowIT.declineThenRetrySucceedsOnTheSameSession`: a declined card leaves the session `open` with the failure reason in `latest_attempt`, and a second confirm on the same session id succeeds |
+| 05.3 Double submit and reload mid-payment never double charge | Pass — `CheckoutFlowIT.doubleSubmitOnTheSameSessionNeverDoubleCharges`: two concurrent confirms on one session give exactly one 200 and one 409, one `payment_attempts` row total — the same `SELECT … FOR UPDATE` guarantee from Phase 04, reused as-is since checkout confirms are just `PaymentService.confirmCard`/`confirmUpi` under a session's own payment id |
+| 05.4 Expired, completed and unknown sessions and inactive links cannot be paid | Pass — `CheckoutFlowIT.unknownCompletedAndExpiredSessionsCannotBePaid` (404 / 409 / 409) and `.inactiveLinkCannotBePaid` (404 on both the public link view and starting a session from it) |
+| 05.5 Public responses expose no merchant-private data; unsafe redirect URLs are rejected | Pass — `CheckoutFlowIT.publicResponsesExposeNoMerchantPrivateData` (no `merchant_id`, `payment_id`, `fee_amount`, `customer_email` or `metadata` in the payer-facing session) and `.unsafeRedirectUrlsAreRejected` (`javascript:` scheme → 422 `unsafe_redirect_url`; `https://` and `http://localhost` both accepted) |
+| 05.6 Link totals match the payments they came from | Pass — `CheckoutFlowIT.linkTotalsMatchThePaymentsTheyCameFrom`: one succeeded and one declined session against the same link; `successful_count`/`successful_total` count only the succeeded one, computed live from `payments` (no stored counter) |
+
+**What exists:** `checkout` module — merchant-authenticated `POST/GET /v1/checkout/sessions` and `POST/GET/PATCH /v1/payment_links`, and the fully public, unauthenticated payer API (`GET/POST /checkout/v1/sessions/{id}[/confirm]`, `GET /checkout/v1/links/{slug}`, `POST /checkout/v1/links/{slug}/sessions`) — all reusing Phase 04's `PaymentService` and idempotency component rather than duplicating payment logic. `payments` now publishes `PaymentSucceededEvent`, listened to synchronously (same transaction) by `checkout` to complete a session the instant its payment succeeds. `CheckoutSessionExpirer` is a second `@Scheduled` job (alongside Phase 04's `UpiResolver`) that expires sessions past 30 minutes, holding off while a UPI attempt is still in flight. Frontend: the public, unauthenticated `/pay/:sessionId` (hosted checkout, split layout, sandbox marker and test-instrument disclosure per `docs/DESIGN.md` section 5) and `/l/:slug` (visits a link, creates a session, redirects to it).
+
+**Decisions / corrections made during this phase:**
+- **No merchant-side payment-links management UI this phase**: as with Phase 04's API keys, every Phase 05 roadmap criterion is API-level; `docs/ARCHITECTURE.md` section 8's `/app/links` nav item arrives once that screen exists, not before.
+- **`ConfirmPaymentRequest` moved from `payments.web` to `payments`** (the module's already-exposed root package): both the merchant and payer confirm endpoints parse the identical `{method, card, upi}` shape into the same `PaymentService` calls, so the request DTO is shared rather than duplicated. Response DTOs stayed separate and module-specific (`checkout.web.Public*Response`) since the payer-safe view is deliberately narrower.
+- **`payments.domain` is now a named interface** (`payments::domain`): `checkout` reads `PaymentRow`/`PaymentAttemptRow` returned by `PaymentService`'s already-public methods.
+- **A payment created through checkout or a payment link carries `source = 'checkout' | 'payment_link'`** (the column `payments` already had from Phase 04); `PaymentService.create` gained a `source` parameter instead of a new method, so the merchant API's plain `POST /v1/payments` (still `source = 'api'`) didn't change shape.
+- **Checkout session ids double as the payer's only credential** — no login, no API key; every payer-facing lookup is by that id or a link's slug, never by anything merchant-supplied, which is what makes the public endpoints safe to leave unauthenticated.
+- **`surepay.public-base-url`** (`SUREPAY_PUBLIC_BASE_URL`, default `http://localhost:8081`) is the origin a checkout/link `url` is built from, following the same pattern as `SUREPAY_COOKIES_SECURE`/`SUREPAY_HMAC_KEY`.
+
 ## Open items
 - No GitHub remote yet — needed for ROADMAP criterion 10.6 (CI actually green on GitHub Actions). The workflow file exists and its steps were run locally with the same commands.
 - Visual browser verification deferred — no GUI browser tool available in this session; verified instead via the live Compose stack over `curl` and via component tests. Flag this to the user if an actual screenshot/visual check is wanted.
 - No dedicated API-key UI yet (see Decisions above) — arrives with webhooks per `docs/ARCHITECTURE.md`'s route grouping.
+- No merchant-side payment-links management UI yet (see Phase 05 Decisions) — `/app/links` arrives once that screen exists.
 
 ## Blockers
 None.
@@ -133,3 +155,4 @@ None.
 - 2026-11-27: Phase 03 complete — double-entry ledger with database-enforced balance/append-only guarantees, the shared idempotency component, and the balance/history API; verified with real backend tests (31/31 total). Frontend tests hit a pre-existing, unrelated tooling regression (see Blockers); lint, typecheck and build remain green.
 - 2026-11-27: Frontend test runner regression fixed — `vite.config.ts` test pool set to `vmThreads`; lint, typecheck, tests (6/6) and build all green again. Backend (ledger/idempotency, 31/31) left untouched.
 - 2026-11-27: Phase 04 complete — payment intents, card/UPI confirmation, automatic capture, the UPI resolver job, cancellation, idempotent money-moving endpoints, API keys, and the payments/ledger UI; verified with real backend tests (46/46 total), frontend tests (12/12), and a live Docker Compose run including a real `@Scheduled` UPI resolution with no further client request.
+- 2026-11-27: Phase 05 complete — hosted checkout sessions and payment links, the public payer API, same-transaction session completion, the session-expiry job, and the public `/pay/:sessionId` and `/l/:slug` pages; verified with real backend tests (56/56 total), frontend tests (16/16), and a live Docker Compose run of both the session and payment-link flows through nginx. Docker Desktop was found manually paused mid-phase; the user resumed it rather than having it restarted unilaterally.

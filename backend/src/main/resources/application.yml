@@ -54,3 +54,7 @@ surepay:
   # The default is a sandbox-only placeholder, not a secret worth guarding;
   # set SUREPAY_HMAC_KEY to a real random value outside local development.
   hmac-key: ${SUREPAY_HMAC_KEY:local-dev-hmac-key-not-for-real-deployment}
+  # Absolute origin the payer's browser is sent to for a checkout session or
+  # payment link URL. Compose's web port by default; set SUREPAY_PUBLIC_BASE_URL
+  # to the real origin outside local development.
+  public-base-url: ${SUREPAY_PUBLIC_BASE_URL:http://localhost:8081}

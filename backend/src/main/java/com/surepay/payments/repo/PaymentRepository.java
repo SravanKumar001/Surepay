@@ -21,12 +21,13 @@ public class PaymentRepository {
 	}
 
 	public void insert(String id, String merchantId, long amount, String description, String customerEmail,
-			String metadataJson) {
-		jdbc.sql("insert into payments (id, merchant_id, amount, currency, status, description, customer_email, "
-						+ "metadata) values (:id, :merchantId, :amount, 'INR', 'requires_payment_method', "
-						+ ":description, :customerEmail, cast(:metadata as jsonb))")
+			String metadataJson, String source) {
+		jdbc.sql("insert into payments (id, merchant_id, amount, currency, status, source, description, "
+						+ "customer_email, metadata) values (:id, :merchantId, :amount, 'INR', "
+						+ "'requires_payment_method', :source, :description, :customerEmail, "
+						+ "cast(:metadata as jsonb))")
 				.param("id", id).param("merchantId", merchantId).param("amount", amount)
-				.param("description", description).param("customerEmail", customerEmail)
+				.param("source", source).param("description", description).param("customerEmail", customerEmail)
 				.param("metadata", metadataJson)
 				.update();
 	}

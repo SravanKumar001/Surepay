@@ -1,0 +1,13 @@
+.shell {
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--linen);
+  padding: var(--space-6);
+  text-align: center;
+}
+
+.error {
+  color: var(--danger);
+}

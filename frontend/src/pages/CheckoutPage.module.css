@@ -1,0 +1,115 @@
+.shell {
+  min-height: 100svh;
+  display: flex;
+}
+
+.summary {
+  flex: 1;
+  background: var(--linen);
+  padding: var(--space-12);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.formSide {
+  flex: 1;
+  background: var(--white);
+  padding: var(--space-12);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.sandboxBadge {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.merchantName {
+  font-family: var(--font-serif);
+  font-size: 32px;
+  line-height: 38px;
+  margin: 0;
+  color: var(--ink);
+}
+
+.description {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.amount {
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+
+.disclosure {
+  margin-top: auto;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.disclosure summary {
+  cursor: pointer;
+  color: var(--olive-deep);
+}
+
+.disclosureLabel {
+  font-weight: 500;
+  margin: var(--space-3) 0 var(--space-1);
+}
+
+.disclosure ul {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.methodToggle {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.payButtonRow {
+  margin-top: var(--space-4);
+}
+
+.statusLine {
+  margin-bottom: var(--space-4);
+  font-size: 13px;
+}
+
+.statusLine[data-kind='error'] {
+  color: var(--danger);
+}
+
+.resultMessage {
+  font-size: 15px;
+}
+
+.skeleton {
+  height: 160px;
+  background: var(--sage);
+  border-radius: var(--radius-control);
+}
+
+@media (max-width: 760px) {
+  .shell {
+    flex-direction: column;
+  }
+
+  .summary,
+  .formSide {
+    padding: var(--space-6) var(--space-4);
+  }
+}

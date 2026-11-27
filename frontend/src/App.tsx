@@ -8,6 +8,8 @@ import { AppHome } from './pages/AppHome'
 import { PaymentsListPage } from './pages/PaymentsListPage'
 import { PaymentDetailPage } from './pages/PaymentDetailPage'
 import { LedgerPage } from './pages/LedgerPage'
+import { CheckoutPage } from './pages/CheckoutPage'
+import { PaymentLinkPage } from './pages/PaymentLinkPage'
 
 export default function App() {
   return (
@@ -71,6 +73,8 @@ export default function App() {
               </ProtectedRoute>
             }
           />
+          <Route path="/pay/:sessionId" element={<CheckoutPage />} />
+          <Route path="/l/:slug" element={<PaymentLinkPage />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>

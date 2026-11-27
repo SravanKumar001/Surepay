@@ -49,4 +49,12 @@ public class MerchantRepository {
 				.query(FeeRates.class)
 				.optional();
 	}
+
+	/** Just the business name — the narrowest view a payer-facing page needs (docs/PRODUCT.md FR-CHK.2). */
+	public Optional<String> findName(String id) {
+		return jdbc.sql("select name from merchants where id = :id")
+				.param("id", id)
+				.query(String.class)
+				.optional();
+	}
 }

@@ -1,5 +1,6 @@
 package com.surepay.payments.web;
 
+import com.surepay.payments.ConfirmPaymentRequest;
 import com.surepay.payments.PaymentService;
 import com.surepay.payments.domain.PaymentAttemptRow;
 import com.surepay.payments.domain.PaymentRow;
