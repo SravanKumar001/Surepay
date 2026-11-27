@@ -91,7 +91,16 @@
 - Phase 03 has no UI (`docs/ROADMAP.md` puts the ledger screen in Phase 04), so G3 (browser check) doesn't apply this phase.
 
 ## Blockers
-- **Frontend test runner regression, pre-existing and unrelated to this phase's backend-only changes**: `npm run test` fails all three component test files (`AppHome`, `LoginPage`, `RegisterPage`) with "Vitest failed to find the current suite" raised from `src/test-setup.ts`'s top-level `afterEach`, reproducible even running a single untouched file in isolation. `npm run lint`, `npm run typecheck` and `npm run build` all still pass; no frontend file was touched this phase (confirmed via `git status`). Likely a Vitest 5.1.2 / Node 24.18.0 incompatibility (Node has no version pinned in this repo and may have been upgraded on this machine since Phase 02 was last verified). Needs the user's decision (pin an older Node, or try a newer/older Vitest) rather than a dependency change made unilaterally.
+None.
+
+### Resolved: frontend test runner regression (fixed 2026-11-27)
+`npm run test` failed all three component test files with "Vitest failed to find the current suite", raised from `src/test-setup.ts`'s top-level `afterEach`.
+
+**Root cause:** Vitest's default `threads` pool runs each test file in a `worker_threads` worker. On this machine's Node 24.18.0 with Vite 8.4.0, that worker's `setupFiles` run before Vitest's own per-file collector state (`defaultSuite`/`runner`, set per file by `clearCollectorContext`) is ready, so the setup file's module-level `afterEach(...)` call finds no current suite to attach to. `vitest@5.1.2` is already the newest release (no newer patch exists); `vite@7.3.8` was confirmed clear of the bug but requires downgrading `@vitejs/plugin-react` too (6.3.0 imports a `vite/internal` subpath only exported starting Vite 8), so it isn't the smaller change.
+
+**Fix:** `frontend/vite.config.ts` sets `test.pool: 'vmThreads'` — isolates each test file with a V8 vm context instead of a worker thread, which doesn't hit the same timing issue. One line, no dependency version changes, no test content changed.
+
+**Verified:** `npm run test` (3/3 files, 6/6 tests), `lint`, `typecheck` and `build` all pass; backend untouched (`git status backend/` empty) and still 31/31 from Phase 03.
 
 ## Checkpoint log
 - 2026-11-27: Environment prepared; Git initialised.
@@ -100,3 +109,4 @@
 - 2026-11-27: Repository rules applied — `CLAUDE.md` renamed to `AGENTS.md` (local git-ignored `CLAUDE.md` loader added); no-AI-attribution rule adopted for all future commits.
 - 2026-11-27: Phase 02 complete — access/refresh token auth with rotation and reuse detection, CSRF, rate limiting, audit log, RBAC hook, merchant isolation, login/register/profile UI; verified with real backend tests (13/13), frontend tests (6/6) and a live Docker Compose end-to-end run.
 - 2026-11-27: Phase 03 complete — double-entry ledger with database-enforced balance/append-only guarantees, the shared idempotency component, and the balance/history API; verified with real backend tests (31/31 total). Frontend tests hit a pre-existing, unrelated tooling regression (see Blockers); lint, typecheck and build remain green.
+- 2026-11-27: Frontend test runner regression fixed — `vite.config.ts` test pool set to `vmThreads`; lint, typecheck, tests (6/6) and build all green again. Backend (ledger/idempotency, 31/31) left untouched.
