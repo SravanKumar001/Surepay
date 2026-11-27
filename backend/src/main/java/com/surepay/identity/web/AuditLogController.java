@@ -3,6 +3,7 @@ package com.surepay.identity.web;
 import com.surepay.identity.repo.AuditLogRepository;
 import com.surepay.shared.context.MerchantContext;
 import com.surepay.shared.context.MerchantPrincipal;
+import com.surepay.shared.web.ListResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;

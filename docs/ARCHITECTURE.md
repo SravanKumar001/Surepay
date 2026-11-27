@@ -47,7 +47,7 @@ Packages under `com.surepay`, each with a public API package and `internal` pack
 Pin exact current patch versions when scaffolding. PostgreSQL 18 is chosen over 19 for maturity.
 
 ## 4. Conventions
-- **IDs:** text primary keys, prefix + 24 random base62 characters from `SecureRandom`. Prefixes: `mer_ usr_ key_ pay_ att_ re_ cs_test_ link_ ltx_ risk_ blk_ we_ evt_ whd_`.
+- **IDs:** text primary keys, prefix + 24 random base62 characters from `SecureRandom`. Prefixes: `mer_ usr_ key_ pay_ att_ re_ cs_test_ link_ lac_ ltx_ risk_ blk_ we_ evt_ whd_` (`lac_` is a ledger account; never exposed in the API, only `ltx_` ledger transactions are).
 - **Money:** `bigint` paise, `currency char(3)` constrained to `'INR'`. Fee = `(amount * bps + 5000) / 10000` using integer arithmetic.
 - **Time:** `timestamptz` in UTC; API returns ISO-8601; reporting days use Asia/Kolkata.
 - **Tenancy:** parent tables declare `unique (merchant_id, id)`; children use composite foreign keys `(merchant_id, parent_id)`, so the database rejects cross-merchant references.

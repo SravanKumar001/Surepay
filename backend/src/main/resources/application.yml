@@ -50,3 +50,7 @@ surepay:
     # Set this true (SUREPAY_COOKIES_SECURE=true) once there is a real
     # HTTPS origin in front of the app.
     secure: ${SUREPAY_COOKIES_SECURE:false}
+  # Idempotency request hashes now; instrument fingerprints from Phase 04.
+  # The default is a sandbox-only placeholder, not a secret worth guarding;
+  # set SUREPAY_HMAC_KEY to a real random value outside local development.
+  hmac-key: ${SUREPAY_HMAC_KEY:local-dev-hmac-key-not-for-real-deployment}

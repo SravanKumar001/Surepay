@@ -1,13 +1,13 @@
 # SurePay progress
 
-**Current:** Phase 02 complete. **Next:** Phase 03 (Ledger and idempotency) — not started until instructed.
+**Current:** Phase 03 complete. **Next:** Phase 04 (Payments and transactions) — not started until instructed.
 
 | Phase | Status |
 |---|---|
 | 00 Foundations | Complete (2026-11-27) |
 | 01 Platform skeleton | Complete (2026-11-27) |
 | 02 Merchant authentication | Complete (2026-11-27) |
-| 03 Ledger and idempotency | Not started |
+| 03 Ledger and idempotency | Complete (2026-11-27) |
 | 04 Payments and transactions | Not started |
 | 05 Checkout and payment links | Not started |
 | 06 Refunds | Not started |
@@ -63,13 +63,35 @@
 - **Cookie `Path`**: all three cookies use `Path=/`, not an `/api`-scoped path — the browser's own URL includes `/api/...` (nginx strips it before proxying), but a backend-only test or the dev Vite proxy never sees that prefix, so a narrower path broke exactly the environments used to verify it.
 - **CSRF exemption is by exact path** (register/login/refresh/logout), not "no cookie present yet": a client calling `/refresh` usually still holds its not-yet-expired access cookie, so the earlier "cookie absent → exempt" rule would have demanded a CSRF header on refresh too.
 
+## Phase 03 evidence
+
+| Criterion | Result |
+|---|---|
+| 03.1 Unbalanced or single-entry transactions are rejected by the database | Pass — `LedgerPostingServiceIT.unbalancedTransactionIsRejectedByTheDatabase` and `.singleEntryTransactionIsRejectedByTheDatabase`: both raise a database error and leave zero rows in `ledger_transactions`/`ledger_entries` |
+| 03.2 Update, delete and truncate of ledger rows are rejected | Pass — `LedgerPostingServiceIT.updateDeleteAndTruncateAreRejectedOnBothTables`: all six operations across both tables raise a database error |
+| 03.3 Posting the same source twice creates one transaction | Pass — `LedgerPostingServiceIT.postingTheSameSourceTwiceCreatesOneTransaction`: second `post()` call returns the same transaction id; one row exists |
+| 03.4 Fee rounding tests at boundaries; zero fee omits the fee line | Pass — `FeeTest` (half-up at the exact paisa boundary) and `LedgerPostingServiceIT.zeroFeeOmitsTheFeeEntry` / `.nonZeroFeePostsThreeEntries` |
+| 03.5 Parallel requests with one key produce one effect and identical responses; reuse with a different body gets 422; rollback leaves the key usable | Pass — `IdempotencyServiceIT`: a concurrent duplicate runs the guarded action exactly once and both callers get the same status and body; a different body is rejected `idempotency_key_reuse` (422); a thrown action rolls back and the key works again |
+| 03.6 A forced failure mid-operation leaves no partial rows | Pass — covered by the same unbalanced-transaction test above: the whole transaction rolls back, not just the failing statement |
+| Balance and history API | Pass — `LedgerEndpointsIT`: `GET /v1/balance` reflects posted entries including a refund; `GET /v1/ledger/transactions` includes entries and filters by `payment_id`; merchant isolation and 401-when-unauthenticated both verified |
+
+**What exists:** `ledger` module — `LedgerPostingService` posts one balanced transaction per payment/refund against the three system accounts (`processor_clearing`, `merchant_payable`, `platform_fee_revenue`), with the database itself (not application code) enforcing balance, minimum entry count and append-only-ness; `GET /v1/balance` and `GET /v1/ledger/transactions`. `shared.idempotency` — a generic, reusable idempotency-key component (not yet wired to an endpoint; its first caller is Phase 04's `POST /v1/payments`). `shared.money.Fee` — half-up basis-point fee math. No payments, card/UPI simulation or payment state machine: those are Phase 04 per `docs/ROADMAP.md`, not this phase.
+
+**Decisions / corrections made during this phase:**
+- **Scope followed the roadmap, not the request's wording**: the Phase 03 brief described a combined "payment engine" (payment intents, card/UPI simulation) alongside ledger and idempotency, but `docs/ROADMAP.md` Phase 03 is ledger and idempotency only — payments, the simulator and the state machine are Phase 04. The brief itself said to follow the roadmap on conflict and not implement later-phase features, so this phase built only the ledger and idempotency component; nothing in `payments`/`refunds` exists yet.
+- **`ledger_transactions.payment_id` has no foreign key yet**: the `payments` table doesn't exist until Phase 04. Tests post against synthetic payment/refund ids; the constraint is added once `payments` exists.
+- **`ListResponse` moved from `identity.web` to `shared.web`**: both `identity` (audit log) and `ledger` (transaction history) needed the same `{data, has_more}` envelope, and `ledger` cannot depend on `identity`.
+- **A new `shared.idempotency` named interface and `SUREPAY_HMAC_KEY`**: the request hash is an HMAC, per `docs/ARCHITECTURE.md` section 6, so a value can't be recovered from it; the key has a sandbox-only default and is configurable like `SUREPAY_COOKIES_SECURE`.
+- **A lock-timeout (5 s) guards the idempotency key insert**: a concurrent duplicate waits for the first request via Postgres's own `INSERT ... ON CONFLICT` row-wait behaviour; the timeout turns an unexpectedly long wait into `409 request_in_progress` instead of hanging the request.
+
 ## Open items
 - No GitHub remote yet — needed for ROADMAP criterion 10.6 (CI actually green on GitHub Actions). The workflow file exists and its steps were run locally with the same commands.
 - Visual browser verification deferred — no GUI browser tool available in this session; verified instead via the live Compose stack over `curl` and via component tests. Flag this to the user if an actual screenshot/visual check is wanted.
-- API keys (FR-KEY) deferred to Phase 04 (see Decisions above).
+- API keys (FR-KEY) deferred to Phase 04 (see Phase 02 decisions above).
+- Phase 03 has no UI (`docs/ROADMAP.md` puts the ledger screen in Phase 04), so G3 (browser check) doesn't apply this phase.
 
 ## Blockers
-None.
+- **Frontend test runner regression, pre-existing and unrelated to this phase's backend-only changes**: `npm run test` fails all three component test files (`AppHome`, `LoginPage`, `RegisterPage`) with "Vitest failed to find the current suite" raised from `src/test-setup.ts`'s top-level `afterEach`, reproducible even running a single untouched file in isolation. `npm run lint`, `npm run typecheck` and `npm run build` all still pass; no frontend file was touched this phase (confirmed via `git status`). Likely a Vitest 5.1.2 / Node 24.18.0 incompatibility (Node has no version pinned in this repo and may have been upgraded on this machine since Phase 02 was last verified). Needs the user's decision (pin an older Node, or try a newer/older Vitest) rather than a dependency change made unilaterally.
 
 ## Checkpoint log
 - 2026-11-27: Environment prepared; Git initialised.
@@ -77,3 +99,4 @@ None.
 - 2026-11-27: Phase 01 complete — backend, frontend, Compose, CI, module boundaries all verified with real commands.
 - 2026-11-27: Repository rules applied — `CLAUDE.md` renamed to `AGENTS.md` (local git-ignored `CLAUDE.md` loader added); no-AI-attribution rule adopted for all future commits.
 - 2026-11-27: Phase 02 complete — access/refresh token auth with rotation and reuse detection, CSRF, rate limiting, audit log, RBAC hook, merchant isolation, login/register/profile UI; verified with real backend tests (13/13), frontend tests (6/6) and a live Docker Compose end-to-end run.
+- 2026-11-27: Phase 03 complete — double-entry ledger with database-enforced balance/append-only guarantees, the shared idempotency component, and the balance/history API; verified with real backend tests (31/31 total). Frontend tests hit a pre-existing, unrelated tooling regression (see Blockers); lint, typecheck and build remain green.
