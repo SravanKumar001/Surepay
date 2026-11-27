@@ -82,4 +82,40 @@ public class PaymentAttemptRepository {
 				.param("id", id).param("failureCode", failureCode)
 				.update();
 	}
+
+	/** A UPI attempt the risk engine blocked outright never gets scheduled for the resolver. */
+	public void insertBlockedUpiAttempt(String id, String merchantId, String paymentId, String vpa,
+			String fingerprint) {
+		jdbc.sql("insert into payment_attempts (id, merchant_id, payment_id, method, status, failure_code, "
+						+ "upi_vpa, instrument_fingerprint, completed_at) values (:id, :merchantId, :paymentId, "
+						+ "'upi', 'failed', 'blocked_by_risk', :vpa, :fingerprint, now())")
+				.param("id", id).param("merchantId", merchantId).param("paymentId", paymentId).param("vpa", vpa)
+				.param("fingerprint", fingerprint)
+				.update();
+	}
+
+	/** Attempts on this instrument, any status, since a point in time (docs/PRODUCT.md FR-RISK.3). */
+	public long countSince(String merchantId, String instrumentFingerprint, Instant since) {
+		return jdbc.sql("select count(*) from payment_attempts where merchant_id = :merchantId "
+						+ "and instrument_fingerprint = :fingerprint and created_at >= :since")
+				.param("merchantId", merchantId).param("fingerprint", instrumentFingerprint)
+				.param("since", Timestamp.from(since))
+				.query(Long.class).single();
+	}
+
+	public long countFailedSince(String merchantId, String instrumentFingerprint, Instant since) {
+		return jdbc.sql("select count(*) from payment_attempts where merchant_id = :merchantId "
+						+ "and instrument_fingerprint = :fingerprint and status = 'failed' and created_at >= :since")
+				.param("merchantId", merchantId).param("fingerprint", instrumentFingerprint)
+				.param("since", Timestamp.from(since))
+				.query(Long.class).single();
+	}
+
+	public Optional<String> findFingerprint(String merchantId, String id) {
+		return jdbc.sql("select instrument_fingerprint from payment_attempts where merchant_id = :merchantId "
+						+ "and id = :id")
+				.param("merchantId", merchantId).param("id", id)
+				.query(String.class)
+				.optional();
+	}
 }

@@ -82,7 +82,7 @@ public class AuthController {
 		RefreshTokenService.Rotated rotated = refreshTokens.rotate(rawRefreshToken, userAgent(request),
 				clientIp(request));
 		// Role can change only by a later phase's admin action; re-read is cheap and always correct.
-		MerchantPrincipal principal = new MerchantPrincipal(rotated.merchantId(), rotated.userId(), "owner");
+		MerchantPrincipal principal = new MerchantPrincipal(rotated.merchantId(), rotated.userId(), "owner", false);
 		AccessTokenService.Issued accessToken = accessTokens.issue(principal);
 		cookies.setAuthCookies(response, accessToken.token(), accessToken.csrfToken(), rotated.issued().rawToken());
 		auditLog.log(rotated.merchantId(), rotated.userId(), AuditLogger.TOKEN_REFRESHED, clientIp(request),

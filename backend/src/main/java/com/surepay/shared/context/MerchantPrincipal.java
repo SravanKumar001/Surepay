@@ -6,7 +6,7 @@ package com.surepay.shared.context;
  * {@code role} exists so an endpoint can require a specific role; every
  * account is {@code "owner"} in v1 (docs/PRODUCT.md FR-AUTH.4).
  */
-public record MerchantPrincipal(String merchantId, String userId, String role) {
+public record MerchantPrincipal(String merchantId, String userId, String role, boolean apiKey) {
 
 	public boolean hasRole(String required) {
 		return role.equals(required);

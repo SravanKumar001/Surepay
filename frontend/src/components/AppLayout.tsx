@@ -9,6 +9,7 @@ const NAV_ITEMS = [
   { to: '/app/payments', label: 'Payments' },
   { to: '/app/refunds', label: 'Refunds' },
   { to: '/app/ledger', label: 'Ledger' },
+  { to: '/app/risk', label: 'Risk' },
 ]
 
 export function AppLayout({ children }: { children: ReactNode }) {

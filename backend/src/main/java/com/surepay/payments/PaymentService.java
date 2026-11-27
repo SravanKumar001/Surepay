@@ -10,6 +10,8 @@ import com.surepay.payments.repo.PaymentFilters;
 import com.surepay.payments.repo.PaymentRepository;
 import com.surepay.payments.simulator.CardSimulator;
 import com.surepay.payments.simulator.UpiSimulator;
+import com.surepay.risk.RiskOutcome;
+import com.surepay.risk.RiskService;
 import com.surepay.shared.id.HmacKeyProvider;
 import com.surepay.shared.id.IdGenerator;
 import com.surepay.shared.money.Fee;
@@ -25,9 +27,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Payment intents, simulated confirmation and cancellation
- * (docs/ARCHITECTURE.md section 6 "Confirm (one transaction)"). Risk
- * assessment is not wired in — FR-RISK is Phase 07 (docs/ROADMAP.md) — so a
- * confirm goes straight from locking the payment to running the simulator.
+ * (docs/ARCHITECTURE.md section 6 "Confirm (one transaction)"). A confirm
+ * assesses risk before applying either outcome: a block fails the attempt
+ * without ever consulting the simulator, so it can never succeed or post a
+ * ledger entry (docs/ROADMAP.md 07.2).
  */
 @Service
 public class PaymentService {
@@ -38,16 +41,18 @@ public class PaymentService {
 	private final PaymentAttemptRepository attempts;
 	private final MerchantRepository merchants;
 	private final LedgerPostingService ledger;
+	private final RiskService risk;
 	private final HmacKeyProvider hmac;
 	private final ApplicationEventPublisher events;
 
 	public PaymentService(PaymentRepository payments, PaymentAttemptRepository attempts,
-			MerchantRepository merchants, LedgerPostingService ledger, HmacKeyProvider hmac,
+			MerchantRepository merchants, LedgerPostingService ledger, RiskService risk, HmacKeyProvider hmac,
 			ApplicationEventPublisher events) {
 		this.payments = payments;
 		this.attempts = attempts;
 		this.merchants = merchants;
 		this.ledger = ledger;
+		this.risk = risk;
 		this.hmac = hmac;
 		this.events = events;
 	}
@@ -80,15 +85,21 @@ public class PaymentService {
 		PaymentRow payment = lockConfirmable(merchantId, paymentId);
 		validateCardShape(expMonth, expYear, cvc);
 		CardSimulator.Result result = CardSimulator.lookup(number).orElseThrow(PaymentService::invalidInstrument);
+		String fingerprint = hmac.hex("card:" + number);
+		boolean sentinel = CardSimulator.ALWAYS_BLOCKED_BY_RISK.equals(number);
+
+		RiskService.Assessment assessment = risk.assess(merchantId, payment.amount(), fingerprint,
+				payment.customerEmail(), sentinel);
+		boolean blocked = assessment.outcome() == RiskOutcome.BLOCK;
+		boolean succeeded = !blocked && result.success();
 
 		String attemptId = IdGenerator.next("att");
-		String fingerprint = hmac.hex("card:" + number);
-		attempts.insertCardAttempt(attemptId, merchantId, paymentId, result.success() ? "succeeded" : "failed",
-				result.failureCode(), result.brand(), result.last4(), expMonth, expYear, fingerprint);
+		attempts.insertCardAttempt(attemptId, merchantId, paymentId, succeeded ? "succeeded" : "failed",
+				blocked ? "blocked_by_risk" : result.failureCode(), result.brand(), result.last4(), expMonth,
+				expYear, fingerprint);
+		risk.recordAssessment(merchantId, attemptId, paymentId, fingerprint, assessment);
 
-		PaymentRow updated = result.success()
-				? succeed(merchantId, payment, "card")
-				: reopen(merchantId, paymentId);
+		PaymentRow updated = succeeded ? succeed(merchantId, payment, "card") : reopen(merchantId, paymentId);
 		return new ConfirmedWithAttempt(updated, attempts.findById(attemptId).orElseThrow());
 	}
 
@@ -96,12 +107,23 @@ public class PaymentService {
 	public ConfirmedWithAttempt confirmUpi(String merchantId, String paymentId, String vpa) {
 		PaymentRow payment = lockConfirmable(merchantId, paymentId);
 		UpiSimulator.Result result = UpiSimulator.lookup(vpa).orElseThrow(PaymentService::invalidInstrument);
+		String fingerprint = hmac.hex("upi:" + vpa);
+
+		RiskService.Assessment assessment = risk.assess(merchantId, payment.amount(), fingerprint,
+				payment.customerEmail(), false);
 
 		String attemptId = IdGenerator.next("att");
-		String fingerprint = hmac.hex("upi:" + vpa);
+		if (assessment.outcome() == RiskOutcome.BLOCK) {
+			attempts.insertBlockedUpiAttempt(attemptId, merchantId, paymentId, vpa, fingerprint);
+			risk.recordAssessment(merchantId, attemptId, paymentId, fingerprint, assessment);
+			PaymentRow updated = reopen(merchantId, paymentId);
+			return new ConfirmedWithAttempt(updated, attempts.findById(attemptId).orElseThrow());
+		}
+
 		Instant resolveAt = Instant.now().plus(result.delay());
 		attempts.insertUpiAttempt(attemptId, merchantId, paymentId, vpa, fingerprint, resolveAt);
 		payments.markProcessing(merchantId, paymentId);
+		risk.recordAssessment(merchantId, attemptId, paymentId, fingerprint, assessment);
 
 		PaymentRow updated = payments.findForMerchant(merchantId, paymentId).orElseThrow();
 		return new ConfirmedWithAttempt(updated, attempts.findById(attemptId).orElseThrow());

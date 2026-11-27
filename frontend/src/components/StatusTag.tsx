@@ -6,6 +6,9 @@ const LABELS: Record<string, string> = {
   succeeded: 'Succeeded',
   canceled: 'Canceled',
   failed: 'Failed',
+  allow: 'Allowed',
+  flag: 'Flagged',
+  block: 'Blocked',
 }
 
 const TONES: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = {
@@ -14,6 +17,9 @@ const TONES: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = {
   succeeded: 'success',
   canceled: 'neutral',
   failed: 'danger',
+  allow: 'success',
+  flag: 'warning',
+  block: 'danger',
 }
 
 export function StatusTag({ status }: { status: string }) {

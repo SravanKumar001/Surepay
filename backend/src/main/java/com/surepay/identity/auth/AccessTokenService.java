@@ -59,7 +59,7 @@ public class AccessTokenService {
 		try {
 			Map<String, String> data = objectMapper.readValue(json, Map.class);
 			MerchantPrincipal principal =
-					new MerchantPrincipal(data.get("merchantId"), data.get("userId"), data.get("role"));
+					new MerchantPrincipal(data.get("merchantId"), data.get("userId"), data.get("role"), false);
 			return Optional.of(new Session(principal, data.get("csrf")));
 		} catch (Exception e) {
 			return Optional.empty();

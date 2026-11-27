@@ -50,7 +50,7 @@ public class AuthService {
 		auditLog.log(merchantId, userId, AuditLogger.REGISTERED, ipAddress, userAgent);
 
 		RefreshTokenService.Issued refreshToken = refreshTokens.issue(merchantId, userId, userAgent, ipAddress);
-		return new Registered(new MerchantPrincipal(merchantId, userId, Role.OWNER.value()), refreshToken);
+		return new Registered(new MerchantPrincipal(merchantId, userId, Role.OWNER.value(), false), refreshToken);
 	}
 
 	public record LoggedIn(MerchantPrincipal principal, RefreshTokenService.Issued refreshToken) {
@@ -69,7 +69,8 @@ public class AuthService {
 		auditLog.log(row.merchantId(), row.id(), AuditLogger.LOGIN_SUCCEEDED, ipAddress, userAgent);
 		RefreshTokenService.Issued refreshToken = refreshTokens.issue(row.merchantId(), row.id(), userAgent,
 				ipAddress);
-		return Optional.of(new LoggedIn(new MerchantPrincipal(row.merchantId(), row.id(), row.role()), refreshToken));
+		return Optional.of(
+				new LoggedIn(new MerchantPrincipal(row.merchantId(), row.id(), row.role(), false), refreshToken));
 	}
 
 	/** 12-72 UTF-8 bytes (docs/PRODUCT.md FR-AUTH.1); BCrypt itself also caps input at 72 bytes. */

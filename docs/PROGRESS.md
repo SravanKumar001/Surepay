@@ -1,6 +1,6 @@
 # SurePay progress
 
-**Current:** Phase 06 complete. **Next:** Phase 07 (Fraud detection) — not started until instructed.
+**Current:** Phase 07 complete. **Next:** Phase 08 (Signed webhooks) — not started until instructed.
 
 | Phase | Status |
 |---|---|
@@ -11,7 +11,7 @@
 | 04 Payments and transactions | Complete (2026-11-27) |
 | 05 Checkout and payment links | Complete (2026-11-27) |
 | 06 Refunds | Complete (2026-11-27) |
-| 07 Fraud detection | Not started |
+| 07 Fraud detection | Complete (2026-11-27) |
 | 08 Signed webhooks | Not started |
 | 09 Analytics | Not started |
 | 10 Hardening and release | Not started |
@@ -145,11 +145,31 @@
 - **The payment detail page composes payments and refunds client-side** (two calls: `GET /v1/payments/{id}` and `GET /v1/refunds?payment_id={id}`), per docs/ARCHITECTURE.md section 2: "the payment detail page composes data by calling each module's endpoint, so `payments` needs no dependency on `refunds`".
 - **No reason enum is enforced**: docs/ARCHITECTURE.md lists `reason?` as a free nullable string with no fixed set of values, so the API accepts any string (or none) and the dashboard's reason field is a free-text input.
 
+## Phase 07 evidence
+
+| Criterion | Result |
+|---|---|
+| 07.1 Each rule is tested at, below and above its threshold, enabled and disabled | Pass — `RiskFlowIT.amountAboveThresholdFlagsOnlyWhenEnabledAndOverTheConfiguredAmount` (at the amount: allow; one paisa over: flag; disabled and far over: allow), `.attemptVelocityFlagsOnceTheConfiguredCountIsReached` (below/at the count: allow; over: flag), `.declineVelocityBlocksFurtherAttemptsOnceTheConfiguredDeclineCountIsReached` (below the count: declines normally; at the count: the next attempt is blocked before the simulator ever runs) |
+| 07.2 Blocked attempts post no ledger entry; flagged ones proceed and appear in review | Pass — every blocking test in `RiskFlowIT` asserts `ledger_transactions` has zero rows for that payment; `.amountAboveThresholdFlagsOnlyWhenEnabledAndOverTheConfiguredAmount` and the live run both show a flagged payment reaching `succeeded` with its assessment queued at `review_status: "open"` |
+| 07.3 Assessments show matched rules; `4100…0019` is always blocked | Pass — every assessment in `RiskFlowIT` carries `matched_rules`; `.alwaysBlockedTestInstrumentIgnoresEveryRuleBeingDisabled` confirms the block survives every rule being disabled (it isn't a `risk_rules` row at all); confirmed again live (`matched_rules: ["test_instrument"]`, balance unaffected) |
+| 07.4 Rules and counts never cross merchants; API keys cannot change rules | Pass — `RiskFlowIT.rulesAndVelocityCountsNeverCrossMerchants` (merchant B's rule and velocity count are untouched by merchant A's) and `.anApiKeyCannotReadOrChangeRiskConfiguration` (bearer key gets 403 on both GET and PUT); confirmed live, a bearer key's `GET /v1/risk/rules` also returns 403 |
+
+**What exists:** `risk` module — per-merchant rules (`amount_threshold`, `attempt_velocity`, `decline_velocity`, `blocklist`, seeded with docs/PRODUCT.md's defaults on first use), a blocklist (by customer email or by an existing attempt's instrument fingerprint), and assessments with matched rules and a safe/fraud review queue. Every risk endpoint is dashboard-only (`MerchantContext.requireSession()`), unlike the rest of the merchant API. `payments.confirmCard`/`confirmUpi` now assess risk right after validating the instrument and before ever running the simulator or scheduling a UPI resolve: a `block` writes the attempt as `failed`/`blocked_by_risk` and reopens the payment without touching the ledger; a `flag` or `allow` proceeds exactly as before. Frontend: `/app/risk` (rules, blocklist, review) and a risk result shown next to each attempt on `/app/payments/:id`.
+
+**Decisions / corrections made during this phase:**
+- **`risk` declares `AttemptHistory`; `payments` implements it** (docs/ARCHITECTURE.md section 2, exactly as planned): `PaymentAttemptHistory` in `payments` backs `risk`'s velocity queries and its by-`attempt_id` fingerprint lookup, so `risk`'s own `allowedDependencies` stays `shared` only — Spring wires the implementation in without `risk` ever importing `payments`.
+- **Risk is computed before the attempt row is written, not inserted-then-updated**: the architecture's literal step order ("insert attempt, then assess") would work too, but computing the outcome first and writing the attempt with its final status in one insert keeps Phase 04's "no intermediate state is ever observable" property intact without a second statement. The observable guarantees (block before simulate, no ledger entry, attempt_id foreign key on the assessment) all still hold.
+- **`4100000000000019` is a recognised, simulator-"successful" card** (`CardSimulator.ALWAYS_BLOCKED_BY_RISK`): the risk engine intercepts it unconditionally before that result is ever used, independent of any merchant's rule configuration — it is not a `risk_rules` row, so it can't be disabled.
+- **Velocity comparisons match the product wording literally**: `attempt_velocity`'s "more than 10" and `decline_velocity`'s "5 or more" both compare the *prior* count (excluding the current attempt) against the threshold with `>=`, since prior-count `>= N` means this is already the `(N+1)`th attempt. `amount_threshold`'s "over" uses a strict `>` on the amount itself.
+- **`MerchantPrincipal` gained an `apiKey` flag** and `MerchantContext.requireSession()`: nothing before this phase needed to tell a bearer-key caller apart from a cookie session once authenticated, but 07.4 requires it. Session-issued principals set it `false`; `ApiKeyService.authenticate` sets it `true`.
+- **No dedicated instrument-blocklist form in the dashboard**: blocklisting "by instrument" needs an existing `attempt_id`, which the UI doesn't surface as a copyable value anywhere yet; the API supports it fully (`RiskFlowIT.blocklistBlocksByEmailAndByInstrumentAndNeverPostsALedgerEntry`) and the dashboard covers the email form, which is the common case.
+
 ## Open items
 - No GitHub remote yet — needed for ROADMAP criterion 10.6 (CI actually green on GitHub Actions). The workflow file exists and its steps were run locally with the same commands.
 - Visual browser verification deferred — no GUI browser tool available in this session; verified instead via the live Compose stack over `curl` and via component tests. Flag this to the user if an actual screenshot/visual check is wanted.
 - No dedicated API-key UI yet (see Decisions above) — arrives with webhooks per `docs/ARCHITECTURE.md`'s route grouping.
 - No merchant-side payment-links management UI yet (see Phase 05 Decisions) — `/app/links` arrives once that screen exists.
+- No instrument-blocklist form in the dashboard yet (see Phase 07 Decisions) — the API fully supports it; the UI covers blocking by email.
 
 ## Blockers
 None.
@@ -174,3 +194,4 @@ None.
 - 2026-11-27: Phase 04 complete — payment intents, card/UPI confirmation, automatic capture, the UPI resolver job, cancellation, idempotent money-moving endpoints, API keys, and the payments/ledger UI; verified with real backend tests (46/46 total), frontend tests (12/12), and a live Docker Compose run including a real `@Scheduled` UPI resolution with no further client request.
 - 2026-11-27: Phase 05 complete — hosted checkout sessions and payment links, the public payer API, same-transaction session completion, the session-expiry job, and the public `/pay/:sessionId` and `/l/:slug` pages; verified with real backend tests (56/56 total), frontend tests (16/16), and a live Docker Compose run of both the session and payment-link flows through nginx. Docker Desktop was found manually paused mid-phase; the user resumed it rather than having it restarted unilaterally.
 - 2026-11-27: Phase 06 complete — full and partial refunds reusing the payments module's own lock and idempotency, the refund-side ledger posting from Phase 03, and the `/app/payments/:id` refund panel plus the new `/app/refunds` list page; verified with real backend tests (62 total, 0 failures), frontend tests (17/17), and a live Docker Compose run confirming a full refund drives the merchant's balance negative by the un-returned fee.
+- 2026-11-27: Phase 07 complete — deterministic fraud rules (amount, attempt/decline velocity, blocklist) evaluated before every confirm, the always-blocked test instrument, a safe/fraud review queue, and the new `/app/risk` dashboard; verified with real backend tests (71 total, 0 failures, including the deliberate-violation module boundary check), frontend tests (19/19), and a live Docker Compose run of a block (zero ledger entries), a flag (payment still succeeds, assessment queued for review), a review action, and a rejected API-key call, all through nginx.

@@ -58,7 +58,7 @@ public class ApiKeyService {
 		}
 		repository.touchLastUsed(key.get().id());
 		return users.findByMerchantId(key.get().merchantId())
-				.map(user -> new MerchantPrincipal(user.merchantId(), user.id(), user.role()));
+				.map(user -> new MerchantPrincipal(user.merchantId(), user.id(), user.role(), true));
 	}
 
 	private static String hash(String rawSecret) {

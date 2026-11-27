@@ -49,4 +49,14 @@ public final class MerchantContext {
 		}
 		return principal;
 	}
+
+	/** {@link #require()}, and also rejects an API key — some actions are dashboard-only (docs/ROADMAP.md 07.4). */
+	public static MerchantPrincipal requireSession() {
+		MerchantPrincipal principal = require();
+		if (principal.apiKey()) {
+			throw ApiException.of(HttpStatus.FORBIDDEN, "invalid_request_error", "session_required",
+					"An API key cannot perform this action; sign in to the dashboard");
+		}
+		return principal;
+	}
 }

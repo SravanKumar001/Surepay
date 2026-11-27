@@ -8,6 +8,7 @@ import {
   type Payment,
 } from '../api/payments'
 import { createRefund, listRefunds, type Refund } from '../api/refunds'
+import { listRiskAssessments, type RiskAssessment } from '../api/risk'
 import { ApiError } from '../api/client'
 import { formatDate, formatMoney } from '../format'
 import { Button } from '../components/Button'
@@ -18,7 +19,7 @@ import styles from './PaymentDetailPage.module.css'
 type Load =
   | { phase: 'loading' }
   | { phase: 'error'; message: string }
-  | { phase: 'ready'; payment: Payment; refunds: Refund[] }
+  | { phase: 'ready'; payment: Payment; refunds: Refund[]; riskAssessments: RiskAssessment[] }
 
 export function PaymentDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -30,8 +31,12 @@ export function PaymentDetailPage() {
   const [refunding, setRefunding] = useState(false)
 
   function reload(paymentId: string) {
-    return Promise.all([getPayment(paymentId), listRefunds(paymentId)]).then(
-      ([payment, refundList]) => setLoad({ phase: 'ready', payment, refunds: refundList.data }),
+    return Promise.all([
+      getPayment(paymentId),
+      listRefunds(paymentId),
+      listRiskAssessments({ paymentId }),
+    ]).then(([payment, refundList, riskList]) =>
+      setLoad({ phase: 'ready', payment, refunds: refundList.data, riskAssessments: riskList.data }),
     )
   }
 
@@ -53,17 +58,18 @@ export function PaymentDetailPage() {
     setBusy(true)
     setActionError(null)
     try {
-      const updated =
-        method === 'card'
-          ? await confirmWithCard(
-              id,
-              form.get('number') as string,
-              Number(form.get('exp_month')),
-              Number(form.get('exp_year')),
-              form.get('cvc') as string,
-            )
-          : await confirmWithUpi(id, form.get('vpa') as string)
-      setLoad({ phase: 'ready', payment: updated, refunds: load.phase === 'ready' ? load.refunds : [] })
+      if (method === 'card') {
+        await confirmWithCard(
+          id,
+          form.get('number') as string,
+          Number(form.get('exp_month')),
+          Number(form.get('exp_year')),
+          form.get('cvc') as string,
+        )
+      } else {
+        await confirmWithUpi(id, form.get('vpa') as string)
+      }
+      await reload(id)
     } catch (error) {
       setActionError(error instanceof ApiError ? error.message : 'Could not confirm this payment.')
     } finally {
@@ -76,8 +82,8 @@ export function PaymentDetailPage() {
     setBusy(true)
     setActionError(null)
     try {
-      const updated = await cancelPayment(id)
-      setLoad({ phase: 'ready', payment: updated, refunds: load.phase === 'ready' ? load.refunds : [] })
+      await cancelPayment(id)
+      await reload(id)
     } catch (error) {
       setActionError(error instanceof ApiError ? error.message : 'Could not cancel this payment.')
     } finally {
@@ -123,24 +129,31 @@ export function PaymentDetailPage() {
             <h2 className={styles.sectionTitle}>Attempts</h2>
             {load.payment.attempts && load.payment.attempts.length > 0 ? (
               <ul className={styles.attemptList}>
-                {load.payment.attempts.map((attempt) => (
-                  <li key={attempt.id} className={styles.attempt}>
-                    <div className={styles.attemptHead}>
-                      <StatusTag status={attempt.status} />
-                      <span className={styles.mono}>{attempt.id}</span>
-                    </div>
-                    <div className={styles.attemptDetail}>
-                      {attempt.method === 'card' && attempt.card && (
-                        <span>
-                          Card ({attempt.card.brand} •••• {attempt.card.last4})
-                        </span>
-                      )}
-                      {attempt.method === 'upi' && attempt.upi && <span>UPI ({attempt.upi.vpa})</span>}
-                      {attempt.failure_code && <span className={styles.failureCode}>{attempt.failure_code}</span>}
-                      <span>{formatDate(attempt.created_at)}</span>
-                    </div>
-                  </li>
-                ))}
+                {load.payment.attempts.map((attempt) => {
+                  const risk = load.riskAssessments.find((a) => a.attempt_id === attempt.id)
+                  return (
+                    <li key={attempt.id} className={styles.attempt}>
+                      <div className={styles.attemptHead}>
+                        <StatusTag status={attempt.status} />
+                        <span className={styles.mono}>{attempt.id}</span>
+                        {risk && risk.outcome !== 'allow' && <StatusTag status={risk.outcome} />}
+                      </div>
+                      <div className={styles.attemptDetail}>
+                        {attempt.method === 'card' && attempt.card && (
+                          <span>
+                            Card ({attempt.card.brand} •••• {attempt.card.last4})
+                          </span>
+                        )}
+                        {attempt.method === 'upi' && attempt.upi && <span>UPI ({attempt.upi.vpa})</span>}
+                        {attempt.failure_code && <span className={styles.failureCode}>{attempt.failure_code}</span>}
+                        <span>{formatDate(attempt.created_at)}</span>
+                        {risk && risk.matched_rules.length > 0 && (
+                          <span>Risk: {risk.matched_rules.join(', ')}</span>
+                        )}
+                      </div>
+                    </li>
+                  )
+                })}
               </ul>
             ) : (
               <p className={styles.empty}>No attempts yet.</p>
