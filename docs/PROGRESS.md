@@ -1,6 +1,6 @@
 # SurePay progress
 
-**Current:** Phase 05 complete. **Next:** Phase 06 (Refunds) — not started until instructed.
+**Current:** Phase 06 complete. **Next:** Phase 07 (Fraud detection) — not started until instructed.
 
 | Phase | Status |
 |---|---|
@@ -10,7 +10,7 @@
 | 03 Ledger and idempotency | Complete (2026-11-27) |
 | 04 Payments and transactions | Complete (2026-11-27) |
 | 05 Checkout and payment links | Complete (2026-11-27) |
-| 06 Refunds | Not started |
+| 06 Refunds | Complete (2026-11-27) |
 | 07 Fraud detection | Not started |
 | 08 Signed webhooks | Not started |
 | 09 Analytics | Not started |
@@ -128,6 +128,23 @@
 - **Checkout session ids double as the payer's only credential** — no login, no API key; every payer-facing lookup is by that id or a link's slug, never by anything merchant-supplied, which is what makes the public endpoints safe to leave unauthenticated.
 - **`surepay.public-base-url`** (`SUREPAY_PUBLIC_BASE_URL`, default `http://localhost:8081`) is the origin a checkout/link `url` is built from, following the same pattern as `SUREPAY_COOKIES_SECURE`/`SUREPAY_HMAC_KEY`.
 
+## Phase 06 evidence
+
+| Criterion | Result |
+|---|---|
+| 06.1 Full and multiple partial refunds work from API and dashboard | Pass — `RefundFlowIT.fullRefundZerosOutTheRemainingAmountAndCanLeaveTheBalanceNegative` and `.multiplePartialRefundsSumCorrectlyAndCannotExceedThePaidAmount`; dashboard: the payment detail page's "Issue a refund" panel (`PaymentDetailPage.test.tsx`) and the new `/app/refunds` list page, both confirmed again live through nginx |
+| 06.2 Concurrent refunds can never exceed the paid amount | Pass — `RefundFlowIT.concurrentRefundsNeverExceedThePaidAmount`: two concurrent refunds that together exceed the paid amount give exactly one 200 and one 422 (`amount_exceeds_refundable`), serialized by the same `SELECT … FOR UPDATE` on the payment row Phase 04 uses for confirms |
+| 06.3 Each refund posts one balanced ledger transaction; balances reconcile, including negative | Pass — `RefundFlowIT.eachRefundPostsOneBalancedLedgerTransaction` (debits equal credits) and `.fullRefundZerosOutTheRemainingAmountAndCanLeaveTheBalanceNegative`; confirmed live: refunding a ₹100.00 payment in full (₹2.00 fee) took the balance from 9,800 to **−200** paise, since the fee is never returned |
+| 06.4 Replayed refund request creates one refund | Pass — `RefundFlowIT.replayedRefundRequestCreatesOneRefund` (same response body, one `refunds` row); confirmed live through nginx (`Idempotent-Replayed: true` on the second call) |
+
+**What exists:** `refunds` module — `POST /v1/refunds` (idempotent, full or partial, `amount` omitted means the remaining total) and `GET /v1/refunds` · `GET /v1/refunds/{id}` (filter by `payment_id`). Reuses `payments`' own row lock and `amount_refunded` bookkeeping (`PaymentService.applyRefund`) rather than writing to the payments table from another module, then posts the refund's ledger transaction through the Phase 03 `LedgerPostingService`, which already had the refund-side accounting. A refund never changes `payments.status` — only `amount_refunded`, exactly as docs/ARCHITECTURE.md specifies. Frontend: an "Issue a refund" panel and a refund timeline on `/app/payments/:id`, and a new `/app/refunds` list page (added to the sidebar nav).
+
+**Decisions / corrections made during this phase:**
+- **The payment lock and `amount_refunded` update stay in `PaymentService`** (`applyRefund`, returning a `RefundApplication(payment, amount)`), not in a `refunds`-owned repository method on the `payments` table: `payments` owns that table (docs/ARCHITECTURE.md section 2: "Writes go only through the owning module"). `refunds` only inserts its own row and posts the ledger entry, in the same transaction as the lock.
+- **`payments::domain` already covered this**: no new named interface was needed beyond adding it (and `shared::idempotency`) to `refunds`' `allowedDependencies` — `payments.domain.PaymentRow` was already exposed for Phase 05's `checkout` module.
+- **The payment detail page composes payments and refunds client-side** (two calls: `GET /v1/payments/{id}` and `GET /v1/refunds?payment_id={id}`), per docs/ARCHITECTURE.md section 2: "the payment detail page composes data by calling each module's endpoint, so `payments` needs no dependency on `refunds`".
+- **No reason enum is enforced**: docs/ARCHITECTURE.md lists `reason?` as a free nullable string with no fixed set of values, so the API accepts any string (or none) and the dashboard's reason field is a free-text input.
+
 ## Open items
 - No GitHub remote yet — needed for ROADMAP criterion 10.6 (CI actually green on GitHub Actions). The workflow file exists and its steps were run locally with the same commands.
 - Visual browser verification deferred — no GUI browser tool available in this session; verified instead via the live Compose stack over `curl` and via component tests. Flag this to the user if an actual screenshot/visual check is wanted.
@@ -156,3 +173,4 @@ None.
 - 2026-11-27: Frontend test runner regression fixed — `vite.config.ts` test pool set to `vmThreads`; lint, typecheck, tests (6/6) and build all green again. Backend (ledger/idempotency, 31/31) left untouched.
 - 2026-11-27: Phase 04 complete — payment intents, card/UPI confirmation, automatic capture, the UPI resolver job, cancellation, idempotent money-moving endpoints, API keys, and the payments/ledger UI; verified with real backend tests (46/46 total), frontend tests (12/12), and a live Docker Compose run including a real `@Scheduled` UPI resolution with no further client request.
 - 2026-11-27: Phase 05 complete — hosted checkout sessions and payment links, the public payer API, same-transaction session completion, the session-expiry job, and the public `/pay/:sessionId` and `/l/:slug` pages; verified with real backend tests (56/56 total), frontend tests (16/16), and a live Docker Compose run of both the session and payment-link flows through nginx. Docker Desktop was found manually paused mid-phase; the user resumed it rather than having it restarted unilaterally.
+- 2026-11-27: Phase 06 complete — full and partial refunds reusing the payments module's own lock and idempotency, the refund-side ledger posting from Phase 03, and the `/app/payments/:id` refund panel plus the new `/app/refunds` list page; verified with real backend tests (62 total, 0 failures), frontend tests (17/17), and a live Docker Compose run confirming a full refund drives the merchant's balance negative by the un-returned fee.

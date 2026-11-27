@@ -7,6 +7,7 @@ import styles from './AppLayout.module.css'
 const NAV_ITEMS = [
   { to: '/app', label: 'Overview' },
   { to: '/app/payments', label: 'Payments' },
+  { to: '/app/refunds', label: 'Refunds' },
   { to: '/app/ledger', label: 'Ledger' },
 ]
 

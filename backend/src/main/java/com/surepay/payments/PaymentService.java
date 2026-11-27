@@ -138,6 +138,34 @@ public class PaymentService {
 		return payments.findForMerchant(merchantId, paymentId).orElseThrow();
 	}
 
+	public record RefundApplication(PaymentRow payment, long amount) {
+	}
+
+	/**
+	 * Locks the payment and raises {@code amount_refunded} (docs/ARCHITECTURE.md
+	 * section 6: "Refunds lock the payment row, check amount − amount_refunded
+	 * ..."). {@code requestedAmount} null means the full remaining amount.
+	 * Called by {@code refunds} inside its own transaction, which also posts
+	 * the ledger entry and inserts the refund row.
+	 */
+	@Transactional
+	public RefundApplication applyRefund(String merchantId, String paymentId, Long requestedAmount) {
+		PaymentRow payment = payments.lockForMerchant(merchantId, paymentId).orElseThrow(PaymentService::notFound);
+		if (!PaymentStatus.SUCCEEDED.value().equals(payment.status())) {
+			throw ApiException.of(HttpStatus.CONFLICT, "invalid_request_error", "invalid_state_transition",
+					"Only a succeeded payment can be refunded");
+		}
+		long remaining = payment.amount() - payment.amountRefunded();
+		long amount = requestedAmount != null ? requestedAmount : remaining;
+		if (amount <= 0 || amount > remaining) {
+			throw ApiException.of(HttpStatus.UNPROCESSABLE_CONTENT, "invalid_request_error",
+					"amount_exceeds_refundable", "Refund amount must be positive and no more than the amount left "
+							+ "to refund", "amount");
+		}
+		payments.markRefunded(merchantId, paymentId, payment.amountRefunded() + amount);
+		return new RefundApplication(payments.findForMerchant(merchantId, paymentId).orElseThrow(), amount);
+	}
+
 	public PaymentRow get(String merchantId, String paymentId) {
 		return payments.findForMerchant(merchantId, paymentId).orElseThrow(PaymentService::notFound);
 	}

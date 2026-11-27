@@ -44,6 +44,9 @@ describe('PaymentDetailPage', () => {
       if (url === '/api/v1/payments/pay_1' && (init?.method === undefined || init.method === 'GET')) {
         return Promise.resolve(jsonResponse(200, OPEN_PAYMENT))
       }
+      if (url === '/api/v1/refunds?payment_id=pay_1' && (init?.method === undefined || init.method === 'GET')) {
+        return Promise.resolve(jsonResponse(200, { data: [], has_more: false }))
+      }
       if (url === '/api/v1/payments/pay_1/confirm' && init?.method === 'POST') {
         return Promise.resolve(
           jsonResponse(200, {
@@ -76,6 +79,80 @@ describe('PaymentDetailPage', () => {
     await waitFor(() => expect(screen.getAllByText('Succeeded').length).toBeGreaterThan(0))
     const attemptList = screen.getByText(/visa/).closest('li')
     expect(attemptList && within(attemptList).getByText('Succeeded')).toBeTruthy()
+  })
+
+  it('refunds a succeeded payment and shows it in the refund list', async () => {
+    const SUCCEEDED_PAYMENT = {
+      ...OPEN_PAYMENT,
+      status: 'succeeded',
+      fee_amount: 10000,
+      net_amount: 490000,
+      attempts: [
+        {
+          id: 'att_1',
+          method: 'card',
+          status: 'succeeded',
+          failure_code: null,
+          card: { brand: 'visa', last4: '4242' },
+          created_at: '2026-11-27T09:31:00Z',
+          completed_at: '2026-11-27T09:31:00Z',
+        },
+      ],
+    }
+    let refunded = false
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+      if (url === '/api/v1/payments/pay_1' && (init?.method === undefined || init.method === 'GET')) {
+        return Promise.resolve(
+          jsonResponse(200, refunded ? { ...SUCCEEDED_PAYMENT, amount_refunded: 500000 } : SUCCEEDED_PAYMENT),
+        )
+      }
+      if (url === '/api/v1/refunds?payment_id=pay_1' && (init?.method === undefined || init.method === 'GET')) {
+        return Promise.resolve(
+          jsonResponse(
+            200,
+            refunded
+              ? {
+                  data: [
+                    {
+                      id: 're_1',
+                      payment_id: 'pay_1',
+                      amount: 500000,
+                      reason: 'requested_by_customer',
+                      status: 'succeeded',
+                      created_at: '2026-11-27T09:40:00Z',
+                    },
+                  ],
+                  has_more: false,
+                }
+              : { data: [], has_more: false },
+          ),
+        )
+      }
+      if (url === '/api/v1/refunds' && init?.method === 'POST') {
+        refunded = true
+        return Promise.resolve(
+          jsonResponse(200, {
+            id: 're_1',
+            payment_id: 'pay_1',
+            amount: 500000,
+            reason: 'requested_by_customer',
+            status: 'succeeded',
+            created_at: '2026-11-27T09:40:00Z',
+          }),
+        )
+      }
+      throw new Error(`unexpected fetch ${url} ${init?.method}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderDetail()
+    await screen.findByText('Order 9')
+    expect(screen.getByText('No refunds yet.')).toBeTruthy()
+
+    await userEvent.type(screen.getByLabelText('Reason'), 'requested_by_customer')
+    await userEvent.click(screen.getByRole('button', { name: 'Refund' }))
+
+    expect(await screen.findByText('requested_by_customer', { selector: 'span' })).toBeTruthy()
   })
 
   it('shows an error when the payment cannot be loaded', async () => {

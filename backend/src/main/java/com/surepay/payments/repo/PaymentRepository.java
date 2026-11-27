@@ -82,6 +82,14 @@ public class PaymentRepository {
 				.update();
 	}
 
+	/** Raises {@code amount_refunded}; the database rejects a value outside 0..amount. */
+	public void markRefunded(String merchantId, String id, long amountRefunded) {
+		jdbc.sql("update payments set amount_refunded = :amountRefunded, updated_at = now() "
+						+ "where merchant_id = :merchantId and id = :id")
+				.param("merchantId", merchantId).param("id", id).param("amountRefunded", amountRefunded)
+				.update();
+	}
+
 	/** Newest first, scoped to one merchant; one row over {@code limit} tells the caller there's more. */
 	public List<PaymentRow> listForMerchant(String merchantId, PaymentFilters filters, String startingAfter,
 			int limit) {

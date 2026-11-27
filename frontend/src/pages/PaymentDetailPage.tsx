@@ -7,6 +7,7 @@ import {
   getPayment,
   type Payment,
 } from '../api/payments'
+import { createRefund, listRefunds, type Refund } from '../api/refunds'
 import { ApiError } from '../api/client'
 import { formatDate, formatMoney } from '../format'
 import { Button } from '../components/Button'
@@ -14,7 +15,10 @@ import { Field } from '../components/Field'
 import { StatusTag } from '../components/StatusTag'
 import styles from './PaymentDetailPage.module.css'
 
-type Load = { phase: 'loading' } | { phase: 'error'; message: string } | { phase: 'ready'; payment: Payment }
+type Load =
+  | { phase: 'loading' }
+  | { phase: 'error'; message: string }
+  | { phase: 'ready'; payment: Payment; refunds: Refund[] }
 
 export function PaymentDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -22,17 +26,21 @@ export function PaymentDetailPage() {
   const [method, setMethod] = useState<'card' | 'upi'>('card')
   const [actionError, setActionError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [refundError, setRefundError] = useState<string | null>(null)
+  const [refunding, setRefunding] = useState(false)
+
+  function reload(paymentId: string) {
+    return Promise.all([getPayment(paymentId), listRefunds(paymentId)]).then(
+      ([payment, refundList]) => setLoad({ phase: 'ready', payment, refunds: refundList.data }),
+    )
+  }
 
   useEffect(() => {
     if (!id) return
     let active = true
-    getPayment(id)
-      .then((payment) => {
-        if (active) setLoad({ phase: 'ready', payment })
-      })
-      .catch(() => {
-        if (active) setLoad({ phase: 'error', message: 'Could not load this payment.' })
-      })
+    reload(id).catch(() => {
+      if (active) setLoad({ phase: 'error', message: 'Could not load this payment.' })
+    })
     return () => {
       active = false
     }
@@ -55,7 +63,7 @@ export function PaymentDetailPage() {
               form.get('cvc') as string,
             )
           : await confirmWithUpi(id, form.get('vpa') as string)
-      setLoad({ phase: 'ready', payment: updated })
+      setLoad({ phase: 'ready', payment: updated, refunds: load.phase === 'ready' ? load.refunds : [] })
     } catch (error) {
       setActionError(error instanceof ApiError ? error.message : 'Could not confirm this payment.')
     } finally {
@@ -69,11 +77,29 @@ export function PaymentDetailPage() {
     setActionError(null)
     try {
       const updated = await cancelPayment(id)
-      setLoad({ phase: 'ready', payment: updated })
+      setLoad({ phase: 'ready', payment: updated, refunds: load.phase === 'ready' ? load.refunds : [] })
     } catch (error) {
       setActionError(error instanceof ApiError ? error.message : 'Could not cancel this payment.')
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function onRefund(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!id) return
+    const form = new FormData(event.currentTarget)
+    const rupees = Number(form.get('amount'))
+    const reason = (form.get('reason') as string) || undefined
+    setRefunding(true)
+    setRefundError(null)
+    try {
+      await createRefund(id, Math.round(rupees * 100), reason)
+      await reload(id)
+    } catch (error) {
+      setRefundError(error instanceof ApiError ? error.message : 'Could not refund this payment.')
+    } finally {
+      setRefunding(false)
     }
   }
 
@@ -171,6 +197,56 @@ export function PaymentDetailPage() {
               <p className={styles.empty}>
                 Processing — a UPI collect request is waiting to be resolved; this page refreshes when you reload.
               </p>
+            )}
+
+            <h2 className={styles.sectionTitle}>Refunds</h2>
+            {load.refunds.length > 0 ? (
+              <ul className={styles.attemptList}>
+                {load.refunds.map((refund) => (
+                  <li key={refund.id} className={styles.attempt}>
+                    <div className={styles.attemptHead}>
+                      <StatusTag status={refund.status} />
+                      <span className={styles.mono}>{refund.id}</span>
+                    </div>
+                    <div className={styles.attemptDetail}>
+                      <span>{formatMoney(refund.amount)}</span>
+                      {refund.reason && <span>{refund.reason}</span>}
+                      <span>{formatDate(refund.created_at)}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={styles.empty}>No refunds yet.</p>
+            )}
+
+            {load.payment.status === 'succeeded' && load.payment.amount - load.payment.amount_refunded > 0 && (
+              <div className={styles.confirmPanel}>
+                <h2 className={styles.sectionTitle}>Issue a refund</h2>
+                {refundError && (
+                  <p className={styles.statusLine} data-kind="error">
+                    {refundError}
+                  </p>
+                )}
+                <form onSubmit={(e) => void onRefund(e)}>
+                  <Field
+                    label="Amount (₹)"
+                    name="amount"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    max={(load.payment.amount - load.payment.amount_refunded) / 100}
+                    required
+                    defaultValue={(load.payment.amount - load.payment.amount_refunded) / 100}
+                  />
+                  <Field label="Reason" name="reason" />
+                  <div className={styles.actions}>
+                    <Button type="submit" busy={refunding}>
+                      {refunding ? 'Refunding…' : 'Refund'}
+                    </Button>
+                  </div>
+                </form>
+              </div>
             )}
           </section>
 
