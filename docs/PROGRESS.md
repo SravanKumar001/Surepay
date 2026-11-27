@@ -1,6 +1,6 @@
 # SurePay progress
 
-**Current:** Phase 03 complete. **Next:** Phase 04 (Payments and transactions) — not started until instructed.
+**Current:** Phase 04 complete. **Next:** Phase 05 (Checkout and payment links) — not started until instructed.
 
 | Phase | Status |
 |---|---|
@@ -8,7 +8,7 @@
 | 01 Platform skeleton | Complete (2026-11-27) |
 | 02 Merchant authentication | Complete (2026-11-27) |
 | 03 Ledger and idempotency | Complete (2026-11-27) |
-| 04 Payments and transactions | Not started |
+| 04 Payments and transactions | Complete (2026-11-27) |
 | 05 Checkout and payment links | Not started |
 | 06 Refunds | Not started |
 | 07 Fraud detection | Not started |
@@ -84,11 +84,33 @@
 - **A new `shared.idempotency` named interface and `SUREPAY_HMAC_KEY`**: the request hash is an HMAC, per `docs/ARCHITECTURE.md` section 6, so a value can't be recovered from it; the key has a sandbox-only default and is configurable like `SUREPAY_COOKIES_SECURE`.
 - **A lock-timeout (5 s) guards the idempotency key insert**: a concurrent duplicate waits for the first request via Postgres's own `INSERT ... ON CONFLICT` row-wait behaviour; the timeout turns an unexpectedly long wait into `409 request_in_progress` instead of hanging the request.
 
+## Phase 04 evidence
+
+| Criterion | Result |
+|---|---|
+| 04.1 Every test instrument gives its documented result | Pass — `PaymentFlowIT`: both success cards (visa/mastercard — one per test, see `successfulCardPaymentPostsALedgerEntryWithTheFeeDeducted`), `card_declined`, and UPI `success@surepay` all give the documented outcome. `4100…0019` ("blocked_by_risk") is explicitly out of scope until Phase 07 (docs/ROADMAP.md 04.1's own footnote) — today it is just an unrecognised number, covered by 04.2 |
+| 04.2 Other card/UPI numbers rejected; no PAN or CVC stored or logged | Pass — `PaymentFlowIT.otherCardAndUpiInstrumentsAreRejected` (422 `invalid_test_instrument`); `.successfulCardPaymentPostsALedgerEntryWithTheFeeDeducted` queries `payment_attempts` directly and asserts no column holds the full PAN, only `card_last4`; `docker compose logs backend` over the live stack showed no card numbers either |
+| 04.3 Concurrent confirms yield at most one successful attempt and one ledger posting | Pass — `PaymentFlowIT.concurrentConfirmsYieldAtMostOneSuccessfulAttemptAndOneLedgerPosting`: two concurrent confirms on the same payment give exactly one 200 and one 409 (serialized by `SELECT … FOR UPDATE` on the payment row), one attempt row, one ledger transaction |
+| 04.4 Illegal state transitions get 409 | Pass — `PaymentFlowIT.illegalStateTransitionsAreRejected`: confirming an already-succeeded payment, and cancelling it, both 409 |
+| 04.5 UPI resolves without a client connected and survives a backend restart | Pass — `PaymentFlowIT.upiSucceedsThroughTheResolverWithoutAFurtherClientRequest` calls `UpiResolver`'s job logic directly (no HTTP request involved in the resolution itself); confirmed for real against the live Compose stack too: confirmed a UPI payment, waited with no further request, and `GET` showed it `succeeded` once `UpiResolver`'s `@Scheduled` tick ran — the only state is `resolve_at`/`status` in Postgres, so a restart loses nothing |
+| 04.6 Filters, search, pagination and export correct and merchant-scoped; export neutralises formulas | Pass — `PaymentFlowIT.filtersSearchAndExportAreMerchantScopedAndSafe` (status/q/amount filters, CSV header and rows) and `.csvExportNeutralisesFormulaInjection` (a description starting `=` comes back prefixed with `'`); `.eachMerchantSeesOnlyItsOwnPayments` covers isolation |
+| 04.7 Ledger reconciles: balance equals the sum of succeeded payments minus fees | Pass — `PaymentFlowIT.ledgerBalanceReconcilesWithSucceededPaymentsMinusFees`: three succeeded + one declined payment; `GET /v1/balance` equals the independently-recomputed sum from the payments list |
+| 04.8 API keys hashed at rest, secret shown once, revoked key gets 401, cross-merchant revoke gets 404 | Pass — `ApiKeyFlowIT`: `secret_hash` is a 64-char hex digest (never the raw secret); `GET /v1/api_keys` never includes `secret`; a bearer key authenticates `/v1/payments` with no CSRF header at all; revoking it makes the next bearer call 401; merchant A revoking merchant B's key id gets 404 and merchant A's own list stays empty |
+
+**What exists:** `payments` module — payment intents, card and UPI confirmation against the sandbox simulator, automatic capture, cancellation, the `UpiResolver` scheduled job, filtered/paginated/searchable list, CSV export, and the idempotency component from Phase 03 wired to `POST /v1/payments`, `/confirm` and `/cancel`. `identity` gains API keys (`sk_test_…` bearer auth, no CSRF). The deferred `ledger_transactions.payment_id` foreign key is live. Frontend: `/app/payments` (list, filters, create), `/app/payments/:id` (detail, confirm, cancel), `/app/ledger` (balance and transaction history), all inside a new left-nav `AppLayout` per `docs/DESIGN.md` section 5.
+
+**Decisions / corrections made during this phase:**
+- **No dedicated API-key UI this phase**: `docs/ROADMAP.md`'s FR-KEY criterion (04.8) is entirely about API behaviour; the `/app/developers` route in `docs/ARCHITECTURE.md` section 8 groups keys with webhooks (Phase 08), so it arrives as one page then rather than half-built now.
+- **Risk is not wired into confirm**: FR-RISK is Phase 07; the confirm flow skips the "risk assessment" step from `docs/ARCHITECTURE.md` section 6 entirely rather than stubbing it.
+- **A card attempt is inserted with its final status directly**, not `processing` then updated: both happen inside the same transaction, so no observer could ever see the intermediate state: Fewer writes for an identical, externally-visible result.
+- **`identity.repo` is now a named interface** (`identity::repo`): `payments` needed `MerchantRepository` to read a merchant's fee rates. A new `MerchantRepository.FeeRates` projection (just the two bps columns) is exposed instead of the full `MerchantRow`, keeping the cross-module surface narrow.
+- **Phase 03's ledger tests now insert a real `payments` row** before posting, since `ledger_transactions.payment_id` carries a real foreign key as of this phase's migration — they used to post against synthetic, unbacked ids.
+- **Pagination cursor for payments/ledger lists lives in component state, not the URL**; filters do live in the URL (`docs/DESIGN.md`: "state kept in the URL"). Revisiting a filtered link returns to its first page, which is an acceptable trade avoiding a cursor-stack-in-URL scheme that no other Phase 00 doc called for.
+
 ## Open items
 - No GitHub remote yet — needed for ROADMAP criterion 10.6 (CI actually green on GitHub Actions). The workflow file exists and its steps were run locally with the same commands.
 - Visual browser verification deferred — no GUI browser tool available in this session; verified instead via the live Compose stack over `curl` and via component tests. Flag this to the user if an actual screenshot/visual check is wanted.
-- API keys (FR-KEY) deferred to Phase 04 (see Phase 02 decisions above).
-- Phase 03 has no UI (`docs/ROADMAP.md` puts the ledger screen in Phase 04), so G3 (browser check) doesn't apply this phase.
+- No dedicated API-key UI yet (see Decisions above) — arrives with webhooks per `docs/ARCHITECTURE.md`'s route grouping.
 
 ## Blockers
 None.
@@ -110,3 +132,4 @@ None.
 - 2026-11-27: Phase 02 complete — access/refresh token auth with rotation and reuse detection, CSRF, rate limiting, audit log, RBAC hook, merchant isolation, login/register/profile UI; verified with real backend tests (13/13), frontend tests (6/6) and a live Docker Compose end-to-end run.
 - 2026-11-27: Phase 03 complete — double-entry ledger with database-enforced balance/append-only guarantees, the shared idempotency component, and the balance/history API; verified with real backend tests (31/31 total). Frontend tests hit a pre-existing, unrelated tooling regression (see Blockers); lint, typecheck and build remain green.
 - 2026-11-27: Frontend test runner regression fixed — `vite.config.ts` test pool set to `vmThreads`; lint, typecheck, tests (6/6) and build all green again. Backend (ledger/idempotency, 31/31) left untouched.
+- 2026-11-27: Phase 04 complete — payment intents, card/UPI confirmation, automatic capture, the UPI resolver job, cancellation, idempotent money-moving endpoints, API keys, and the payments/ledger UI; verified with real backend tests (46/46 total), frontend tests (12/12), and a live Docker Compose run including a real `@Scheduled` UPI resolution with no further client request.

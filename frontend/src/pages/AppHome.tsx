@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
 import { getMerchantProfile, updateMerchantProfile, type MerchantProfile } from '../api/auth'
 import { ApiError } from '../api/client'
@@ -13,8 +12,7 @@ const bpsToPercent = (bps: number) => (bps / 100).toFixed(2)
 const percentToBps = (percent: string) => Math.round(Number(percent) * 100)
 
 export function AppHome() {
-  const { state, logout } = useAuth()
-  const navigate = useNavigate()
+  const { state } = useAuth()
   const [load, setLoad] = useState<Load>({ phase: 'loading' })
   const [editing, setEditing] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -25,11 +23,6 @@ export function AppHome() {
       .then((profile) => setLoad({ phase: 'ready', profile }))
       .catch(() => setLoad({ phase: 'error', message: 'Could not load your business profile.' }))
   }, [])
-
-  async function onLogout() {
-    await logout()
-    void navigate('/login')
-  }
 
   async function onSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -54,23 +47,14 @@ export function AppHome() {
   const email = state.status === 'authenticated' ? state.user.email : ''
 
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <div className={styles.brand}>
-          <span className={styles.wordmark}>SurePay</span>
-          <span className={styles.sandbox}>Sandbox</span>
-        </div>
-        <div className={styles.identity}>
-          {load.phase === 'ready' && <span className={styles.merchantName}>{load.profile.name}</span>}
-          <Button variant="secondary" onClick={() => void onLogout()}>
-            Log out
-          </Button>
-        </div>
-      </header>
+    <div>
+      <div className={styles.pageHeader}>
+        <h1 className={styles.pageTitle}>Overview</h1>
+      </div>
 
-      <main className={styles.content}>
+      <div className={styles.page}>
         <section className={styles.panel}>
-          <h1 className={styles.panelTitle}>Business profile</h1>
+          <h2 className={styles.panelTitle}>Business profile</h2>
 
           {load.phase === 'loading' && (
             <div className={styles.loadingRow}>
@@ -141,7 +125,7 @@ export function AppHome() {
             </form>
           )}
         </section>
-      </main>
+      </div>
     </div>
   )
 }

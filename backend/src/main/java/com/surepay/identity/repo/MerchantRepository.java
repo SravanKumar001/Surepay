@@ -38,4 +38,15 @@ public class MerchantRepository {
 				.param("id", id)
 				.update();
 	}
+
+	/** Just the fee rates — the narrowest view {@code payments} needs to compute a succeeded payment's fee. */
+	public record FeeRates(int cardFeeBps, int upiFeeBps) {
+	}
+
+	public Optional<FeeRates> findFeeRates(String id) {
+		return jdbc.sql("select card_fee_bps, upi_fee_bps from merchants where id = :id")
+				.param("id", id)
+				.query(FeeRates.class)
+				.optional();
+	}
 }

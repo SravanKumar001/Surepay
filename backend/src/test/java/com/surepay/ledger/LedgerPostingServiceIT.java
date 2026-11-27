@@ -17,9 +17,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Exercises the ledger's own database guarantees directly (docs/ROADMAP.md
- * 03.1, 03.2, 03.3, 03.4, 03.6) — no payments module exists yet (Phase 04),
- * so these tests post against synthetic payment/refund ids rather than real
- * ones.
+ * 03.1, 03.2, 03.3, 03.4, 03.6). ledger_transactions.payment_id has carried
+ * a real foreign key since Phase 04, so every payment id used here is first
+ * inserted as a minimal real row.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -43,6 +43,15 @@ class LedgerPostingServiceIT {
 		return id;
 	}
 
+	private String paymentId(String merchantId, long amount) {
+		String id = IdGenerator.next("pay");
+		jdbc.sql("insert into payments (id, merchant_id, amount, currency, status) "
+						+ "values (:id, :merchantId, :amount, 'INR', 'requires_payment_method')")
+				.param("id", id).param("merchantId", merchantId).param("amount", amount)
+				.update();
+		return id;
+	}
+
 	private int countEntries(String transactionId) {
 		return jdbc.sql("select count(*) from ledger_entries where transaction_id = :id")
 				.param("id", transactionId)
@@ -53,7 +62,7 @@ class LedgerPostingServiceIT {
 	@Test
 	void postingTheSameSourceTwiceCreatesOneTransaction() {
 		String merchantId = merchantId("A");
-		String paymentId = IdGenerator.next("pay");
+		String paymentId = paymentId(merchantId, 10_000);
 
 		var first = postingService.post(merchantId, SourceType.PAYMENT, paymentId, paymentId, 10_000, 200, "first");
 		var second = postingService.post(merchantId, SourceType.PAYMENT, paymentId, paymentId, 10_000, 200, "second");
@@ -70,7 +79,7 @@ class LedgerPostingServiceIT {
 	@Test
 	void zeroFeeOmitsTheFeeEntry() {
 		String merchantId = merchantId("B");
-		String paymentId = IdGenerator.next("pay");
+		String paymentId = paymentId(merchantId, 5_000);
 
 		var transaction = postingService.post(merchantId, SourceType.PAYMENT, paymentId, paymentId, 5_000, 0, null);
 
@@ -80,7 +89,7 @@ class LedgerPostingServiceIT {
 	@Test
 	void nonZeroFeePostsThreeEntries() {
 		String merchantId = merchantId("C");
-		String paymentId = IdGenerator.next("pay");
+		String paymentId = paymentId(merchantId, 5_000);
 
 		var transaction = postingService.post(merchantId, SourceType.PAYMENT, paymentId, paymentId, 5_000, 100, null);
 
@@ -91,7 +100,7 @@ class LedgerPostingServiceIT {
 	void unbalancedTransactionIsRejectedByTheDatabase() {
 		String merchantId = merchantId("D");
 		String txId = IdGenerator.next("ltx");
-		String paymentId = IdGenerator.next("pay");
+		String paymentId = paymentId(merchantId, 1_000);
 		String accountId = ensureClearingAccount(merchantId);
 
 		TransactionTemplate tx = new TransactionTemplate(transactionManager);
@@ -123,7 +132,7 @@ class LedgerPostingServiceIT {
 	void singleEntryTransactionIsRejectedByTheDatabase() {
 		String merchantId = merchantId("E");
 		String txId = IdGenerator.next("ltx");
-		String paymentId = IdGenerator.next("pay");
+		String paymentId = paymentId(merchantId, 1_000);
 		String accountId = ensureClearingAccount(merchantId);
 
 		TransactionTemplate tx = new TransactionTemplate(transactionManager);
@@ -145,7 +154,7 @@ class LedgerPostingServiceIT {
 	@Test
 	void updateDeleteAndTruncateAreRejectedOnBothTables() {
 		String merchantId = merchantId("F");
-		String paymentId = IdGenerator.next("pay");
+		String paymentId = paymentId(merchantId, 1_000);
 		var transaction = postingService.post(merchantId, SourceType.PAYMENT, paymentId, paymentId, 1_000, 0, null);
 
 		assertThatThrownBy(() -> jdbc.sql("update ledger_transactions set description = 'x' where id = :id")

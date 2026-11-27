@@ -33,6 +33,15 @@ public class MerchantUserRepository {
 				.optional();
 	}
 
+	/** One row per merchant (docs/PRODUCT.md FR-AUTH.4) — the user an API key authenticates as. */
+	public Optional<MerchantUserRow> findByMerchantId(String merchantId) {
+		return jdbc.sql("select id, merchant_id, email, password_hash, role, created_at "
+						+ "from merchant_users where merchant_id = :merchantId")
+				.param("merchantId", merchantId)
+				.query(MerchantUserRow.class)
+				.optional();
+	}
+
 	public Optional<MerchantUserRow> findById(String id) {
 		return jdbc.sql("select id, merchant_id, email, password_hash, role, created_at "
 						+ "from merchant_users where id = :id")

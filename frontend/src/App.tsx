@@ -1,9 +1,13 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { AuthProvider } from './auth/AuthContext'
 import { ProtectedRoute, AnonymousRoute } from './auth/ProtectedRoute'
+import { AppLayout } from './components/AppLayout'
 import { LoginPage } from './pages/LoginPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { AppHome } from './pages/AppHome'
+import { PaymentsListPage } from './pages/PaymentsListPage'
+import { PaymentDetailPage } from './pages/PaymentDetailPage'
+import { LedgerPage } from './pages/LedgerPage'
 
 export default function App() {
   return (
@@ -31,7 +35,39 @@ export default function App() {
             path="/app"
             element={
               <ProtectedRoute>
-                <AppHome />
+                <AppLayout>
+                  <AppHome />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/app/payments"
+            element={
+              <ProtectedRoute>
+                <AppLayout>
+                  <PaymentsListPage />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/app/payments/:id"
+            element={
+              <ProtectedRoute>
+                <AppLayout>
+                  <PaymentDetailPage />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/app/ledger"
+            element={
+              <ProtectedRoute>
+                <AppLayout>
+                  <LedgerPage />
+                </AppLayout>
               </ProtectedRoute>
             }
           />

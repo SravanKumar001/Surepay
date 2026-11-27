@@ -1,0 +1,123 @@
+.shell {
+  display: flex;
+  min-height: 100svh;
+  background: var(--linen);
+}
+
+.sidebar {
+  width: 232px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-6) var(--space-4);
+  border-right: 1px solid var(--sage);
+}
+
+.wordmark {
+  font-family: var(--font-serif);
+  font-size: 20px;
+  color: var(--ink);
+  padding: 0 var(--space-3);
+}
+
+.navList {
+  list-style: none;
+  margin: var(--space-8) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.navLink {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  border-left: 2px solid transparent;
+  color: var(--ink-soft);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.navLink:hover {
+  color: var(--ink);
+}
+
+.navLinkActive {
+  color: var(--olive-deep);
+  border-left-color: var(--olive-deep);
+}
+
+.account {
+  margin-top: auto;
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--sage);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.accountLine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0 var(--space-3);
+}
+
+.email {
+  font-size: 13px;
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sandbox {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+  max-width: 1200px;
+  padding: var(--space-12) var(--space-12);
+}
+
+@media (max-width: 900px) {
+  .shell {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    width: auto;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    border-right: none;
+    border-bottom: 1px solid var(--sage);
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .navList {
+    margin: 0;
+    flex-direction: row;
+  }
+
+  .account {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .accountLine {
+    padding: 0;
+  }
+
+  .content {
+    padding: var(--space-6) var(--space-4);
+  }
+}

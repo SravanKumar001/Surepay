@@ -21,6 +21,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * GET /v1/balance and GET /v1/ledger/transactions over real HTTP
@@ -40,6 +41,9 @@ class LedgerEndpointsIT {
 	@Autowired
 	private org.springframework.data.redis.core.StringRedisTemplate redis;
 
+	@Autowired
+	private JdbcClient jdbc;
+
 	private final ObjectMapper json = new ObjectMapper();
 	private String base;
 
@@ -47,6 +51,16 @@ class LedgerEndpointsIT {
 	void setUp() {
 		redis.getConnectionFactory().getConnection().serverCommands().flushAll();
 		base = "http://localhost:" + port;
+	}
+
+	/** ledger_transactions.payment_id has a real foreign key since Phase 04. */
+	private String insertPayment(String merchantId, long amount) {
+		String id = IdGenerator.next("pay");
+		jdbc.sql("insert into payments (id, merchant_id, amount, currency, status) "
+						+ "values (:id, :merchantId, :amount, 'INR', 'requires_payment_method')")
+				.param("id", id).param("merchantId", merchantId).param("amount", amount)
+				.update();
+		return id;
 	}
 
 	private record Session(HttpClient client, String merchantId) {
@@ -74,7 +88,7 @@ class LedgerEndpointsIT {
 	@Test
 	void balanceReflectsPostedLedgerEntries() throws Exception {
 		Session merchant = registerMerchant("balance@example.com");
-		String paymentId = IdGenerator.next("pay");
+		String paymentId = insertPayment(merchant.merchantId(), 10_000);
 		postingService.post(merchant.merchantId(), SourceType.PAYMENT, paymentId, paymentId, 10_000, 200, "card");
 
 		JsonNode balance = json.readTree(get(merchant.client(), "/v1/balance").body());
@@ -90,8 +104,8 @@ class LedgerEndpointsIT {
 	@Test
 	void transactionHistoryIncludesEntriesAndFiltersByPayment() throws Exception {
 		Session merchant = registerMerchant("history@example.com");
-		String paymentId = IdGenerator.next("pay");
-		String otherPaymentId = IdGenerator.next("pay");
+		String paymentId = insertPayment(merchant.merchantId(), 2_000);
+		String otherPaymentId = insertPayment(merchant.merchantId(), 3_000);
 		postingService.post(merchant.merchantId(), SourceType.PAYMENT, paymentId, paymentId, 2_000, 0, null);
 		String refundId = IdGenerator.next("re");
 		postingService.post(merchant.merchantId(), SourceType.REFUND, refundId, paymentId, 1_000, 0, null);
@@ -112,7 +126,7 @@ class LedgerEndpointsIT {
 	void eachMerchantSeesOnlyItsOwnBalanceAndHistory() throws Exception {
 		Session merchantA = registerMerchant("ledgerA@example.com");
 		Session merchantB = registerMerchant("ledgerB@example.com");
-		String paymentA = IdGenerator.next("pay");
+		String paymentA = insertPayment(merchantA.merchantId(), 5_000);
 		postingService.post(merchantA.merchantId(), SourceType.PAYMENT, paymentA, paymentA, 5_000, 0, null);
 
 		JsonNode balanceA = json.readTree(get(merchantA.client(), "/v1/balance").body());
