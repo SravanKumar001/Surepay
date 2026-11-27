@@ -5,6 +5,7 @@ import { AppLayout } from './components/AppLayout'
 import { LoginPage } from './pages/LoginPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { AppHome } from './pages/AppHome'
+import { SettingsPage } from './pages/SettingsPage'
 import { PaymentsListPage } from './pages/PaymentsListPage'
 import { PaymentDetailPage } from './pages/PaymentDetailPage'
 import { LedgerPage } from './pages/LedgerPage'
@@ -102,6 +103,16 @@ export default function App() {
               <ProtectedRoute>
                 <AppLayout>
                   <LedgerPage />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/app/settings"
+            element={
+              <ProtectedRoute>
+                <AppLayout>
+                  <SettingsPage />
                 </AppLayout>
               </ProtectedRoute>
             }

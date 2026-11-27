@@ -11,6 +11,7 @@ const NAV_ITEMS = [
   { to: '/app/ledger', label: 'Ledger' },
   { to: '/app/risk', label: 'Risk' },
   { to: '/app/developers', label: 'Developers' },
+  { to: '/app/settings', label: 'Settings' },
 ]
 
 export function AppLayout({ children }: { children: ReactNode }) {

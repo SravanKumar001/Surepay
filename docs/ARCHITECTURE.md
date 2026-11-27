@@ -228,7 +228,7 @@ Checkout session: `{ "amount": 149900, "currency": "INR", "description": "Order 
 Analytics summary: `{ "gross_volume", "refund_volume", "fees", "net_volume", "payment_count", "success_rate": null, "average_payment": null, "by_method": [] }`
 
 ## 8. Frontend routes
-`/login`, `/register`, `/app` (overview), `/app/payments`, `/app/payments/:id`, `/app/refunds`, `/app/links`, `/app/ledger`, `/app/risk`, `/app/developers` (keys, webhooks), `/pay/:sessionId`, `/l/:slug`. A route and its navigation item appear only once the feature works.
+`/login`, `/register`, `/app` (overview), `/app/payments`, `/app/payments/:id`, `/app/refunds`, `/app/links`, `/app/ledger`, `/app/risk`, `/app/developers` (keys, webhooks), `/app/settings` (business profile — moved here in Phase 09 so `/app` could become the analytics overview), `/pay/:sessionId`, `/l/:slug`. A route and its navigation item appear only once the feature works.
 
 ## 9. Testing and CI
 - Backend: JUnit 5, Spring Boot Test, Testcontainers.

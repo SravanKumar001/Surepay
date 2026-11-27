@@ -1,0 +1,66 @@
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 56px 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.barTrack {
+  height: 16px;
+  background: var(--sage);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.barPrimary,
+.barSecondary {
+  height: 100%;
+  border-radius: 2px;
+}
+
+.barPrimary {
+  background: var(--olive-deep);
+}
+
+.barSecondary {
+  background-color: var(--olive-muted);
+  background-image: repeating-linear-gradient(
+    45deg,
+    var(--linen) 0,
+    var(--linen) 1.5px,
+    transparent 1.5px,
+    transparent 4px
+  );
+}
+
+.value {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.empty {
+  margin-top: var(--space-4);
+  color: var(--ink-soft);
+}
+
+@media (max-width: 700px) {
+  .row {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
+}

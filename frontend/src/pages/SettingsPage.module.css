@@ -1,0 +1,84 @@
+.pageHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--olive-deep);
+}
+
+.pageTitle {
+  font-family: var(--font-serif);
+  font-size: 32px;
+  line-height: 38px;
+  margin: 0;
+  color: var(--ink);
+}
+
+.page {
+  max-width: 640px;
+  padding-top: var(--space-8);
+}
+
+.panel {
+  background: var(--white);
+  border: 1px solid var(--sage);
+  border-radius: var(--radius-panel);
+  padding: var(--space-8);
+}
+
+.panelTitle {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0 0 var(--space-6);
+  color: var(--ink);
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--sage);
+  font-size: 14px;
+}
+
+.row:first-of-type {
+  border-top: none;
+}
+
+.rowLabel {
+  color: var(--ink-soft);
+}
+
+.rowValue {
+  font-variant-numeric: tabular-nums;
+}
+
+.editActions {
+  margin-top: var(--space-6);
+  display: flex;
+  gap: var(--space-3);
+}
+
+.statusLine {
+  margin-top: var(--space-4);
+  font-size: 13px;
+}
+
+.statusLine[data-kind='success'] {
+  color: var(--success);
+}
+.statusLine[data-kind='error'] {
+  color: var(--danger);
+}
+
+.skeleton {
+  height: 16px;
+  background: var(--sage);
+  border-radius: var(--radius-control);
+  width: 60%;
+}
+
+.loadingRow {
+  padding: var(--space-3) 0;
+}

@@ -1,50 +1,81 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useAuth } from '../auth/AuthContext'
-import { getMerchantProfile, updateMerchantProfile, type MerchantProfile } from '../api/auth'
-import { ApiError } from '../api/client'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import { getAnalyticsSummary, getAnalyticsTimeseries, type AnalyticsSummary, type Timeseries } from '../api/analytics'
+import { listPayments, type Payment } from '../api/payments'
+import { addDays, formatDate, formatMoney, kolkataToday } from '../format'
 import { Button } from '../components/Button'
 import { Field } from '../components/Field'
+import { StatusTag } from '../components/StatusTag'
+import { DailyRevenueChart } from '../components/DailyRevenueChart'
+import { MethodBreakdown } from '../components/MethodBreakdown'
 import styles from './AppHome.module.css'
 
-type Load = { phase: 'loading' } | { phase: 'error'; message: string } | { phase: 'ready'; profile: MerchantProfile }
+type Load =
+  | { phase: 'loading' }
+  | { phase: 'error'; message: string }
+  | { phase: 'ready'; summary: AnalyticsSummary; series: Timeseries; recent: Payment[] }
 
-const bpsToPercent = (bps: number) => (bps / 100).toFixed(2)
-const percentToBps = (percent: string) => Math.round(Number(percent) * 100)
+const PRESETS = [
+  { label: 'Last 7 days', days: 7 },
+  { label: 'Last 30 days', days: 30 },
+  { label: 'Last 90 days', days: 90 },
+]
+
+function rangeFromParams(params: URLSearchParams): { from: string; to: string } {
+  const to = params.get('to') ?? kolkataToday()
+  const from = params.get('from') ?? addDays(to, -29)
+  return { from, to }
+}
+
+function formatPercent(value: number | null): string {
+  return value == null ? '—' : `${(value * 100).toFixed(1)}%`
+}
+
+function formatOptionalMoney(value: number | null): string {
+  return value == null ? '—' : formatMoney(value)
+}
 
 export function AppHome() {
-  const { state } = useAuth()
+  const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { from, to } = rangeFromParams(searchParams)
   const [load, setLoad] = useState<Load>({ phase: 'loading' })
-  const [editing, setEditing] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
+  const [reloadToken, setReloadToken] = useState(0)
 
   useEffect(() => {
-    getMerchantProfile()
-      .then((profile) => setLoad({ phase: 'ready', profile }))
-      .catch(() => setLoad({ phase: 'error', message: 'Could not load your business profile.' }))
-  }, [])
+    let active = true
+    Promise.all([getAnalyticsSummary(from, to), getAnalyticsTimeseries(from, to), listPayments({})])
+      .then(([summary, series, recent]) => {
+        if (active) setLoad({ phase: 'ready', summary, series, recent: recent.data.slice(0, 5) })
+      })
+      .catch(() => {
+        if (active) setLoad({ phase: 'error', message: 'Could not load the overview.' })
+      })
+    return () => {
+      active = false
+    }
+  }, [from, to, reloadToken])
 
-  async function onSave(event: FormEvent<HTMLFormElement>) {
+  function applyRange(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    setSaving(true)
-    setSaveError(null)
-    try {
-      const profile = await updateMerchantProfile(
-        form.get('name') as string,
-        percentToBps(form.get('cardFee') as string),
-        percentToBps(form.get('upiFee') as string),
-      )
-      setLoad({ phase: 'ready', profile })
-      setEditing(false)
-    } catch (error) {
-      setSaveError(error instanceof ApiError ? error.message : 'Could not save changes.')
-    } finally {
-      setSaving(false)
-    }
+    const next = new URLSearchParams()
+    next.set('from', (form.get('from') as string) || addDays(kolkataToday(), -29))
+    next.set('to', (form.get('to') as string) || kolkataToday())
+    setSearchParams(next)
   }
 
-  const email = state.status === 'authenticated' ? state.user.email : ''
+  function applyPreset(days: number) {
+    const to = kolkataToday()
+    const next = new URLSearchParams()
+    next.set('from', addDays(to, -(days - 1)))
+    next.set('to', to)
+    setSearchParams(next)
+  }
+
+  const hasActivity =
+    load.phase === 'ready' &&
+    (load.summary.gross_volume > 0 || load.summary.refund_volume > 0 || load.summary.payment_count > 0)
 
   return (
     <div>
@@ -52,80 +83,130 @@ export function AppHome() {
         <h1 className={styles.pageTitle}>Overview</h1>
       </div>
 
-      <div className={styles.page}>
-        <section className={styles.panel}>
-          <h2 className={styles.panelTitle}>Business profile</h2>
+      <form className={styles.rangeForm} onSubmit={applyRange}>
+        <div className={styles.presets}>
+          {PRESETS.map((preset) => (
+            <Button key={preset.days} type="button" variant="quiet" onClick={() => applyPreset(preset.days)}>
+              {preset.label}
+            </Button>
+          ))}
+        </div>
+        <div className={styles.customRange}>
+          <Field label="From" name="from" type="date" defaultValue={from} max={to} />
+          <Field label="To" name="to" type="date" defaultValue={to} max={kolkataToday()} />
+          <Button type="submit" variant="secondary">
+            Apply
+          </Button>
+        </div>
+      </form>
 
-          {load.phase === 'loading' && (
-            <div className={styles.loadingRow}>
-              <div className={styles.skeleton} />
+      {load.phase === 'loading' && (
+        <div className={styles.skeleton} aria-hidden="true">
+          <div className={styles.skeletonRow} />
+          <div className={styles.skeletonRow} />
+        </div>
+      )}
+
+      {load.phase === 'error' && (
+        <div className={styles.statusLine} data-kind="error">
+          <p>{load.message}</p>
+          <Button variant="secondary" onClick={() => setReloadToken((t) => t + 1)}>
+            Retry
+          </Button>
+        </div>
+      )}
+
+      {load.phase === 'ready' && (
+        <>
+          <div className={styles.figures}>
+            <div className={styles.figure}>
+              <span className={styles.figureLabel}>Gross volume</span>
+              <span className={styles.figureValue}>{formatMoney(load.summary.gross_volume)}</span>
             </div>
+            <div className={styles.figure}>
+              <span className={styles.figureLabel}>Refunds</span>
+              <span className={styles.figureValue}>{formatMoney(load.summary.refund_volume)}</span>
+            </div>
+            <div className={styles.figure}>
+              <span className={styles.figureLabel}>Fees</span>
+              <span className={styles.figureValue}>{formatMoney(load.summary.fees)}</span>
+            </div>
+            <div className={styles.figure}>
+              <span className={styles.figureLabel}>Net volume</span>
+              <span className={styles.figureValue}>{formatMoney(load.summary.net_volume)}</span>
+            </div>
+            <div className={styles.figure}>
+              <span className={styles.figureLabel}>Successful payments</span>
+              <span className={styles.figureValue}>{load.summary.payment_count.toLocaleString('en-IN')}</span>
+            </div>
+            <div className={styles.figure}>
+              <span className={styles.figureLabel}>Success rate</span>
+              <span className={styles.figureValue}>{formatPercent(load.summary.success_rate)}</span>
+            </div>
+            <div className={styles.figure}>
+              <span className={styles.figureLabel}>Average payment</span>
+              <span className={styles.figureValue}>{formatOptionalMoney(load.summary.average_payment)}</span>
+            </div>
+          </div>
+
+          {!hasActivity && (
+            <p className={styles.emptyRange}>
+              No activity between {from} and {to}.{' '}
+              <button type="button" className={styles.linkButton} onClick={() => applyPreset(30)}>
+                Try the last 30 days
+              </button>
+            </p>
           )}
 
-          {load.phase === 'error' && <p className={styles.statusLine} data-kind="error">{load.message}</p>}
+          <section className={styles.section}>
+            <h2 className={styles.sectionTitle}>Revenue</h2>
+            <DailyRevenueChart points={load.series.data} />
+          </section>
 
-          {load.phase === 'ready' && !editing && (
-            <>
-              <div className={styles.row}>
-                <span className={styles.rowLabel}>Business name</span>
-                <span className={styles.rowValue}>{load.profile.name}</span>
-              </div>
-              <div className={styles.row}>
-                <span className={styles.rowLabel}>Email</span>
-                <span className={styles.rowValue}>{email}</span>
-              </div>
-              <div className={styles.row}>
-                <span className={styles.rowLabel}>Card fee</span>
-                <span className={styles.rowValue}>{bpsToPercent(load.profile.card_fee_bps)}%</span>
-              </div>
-              <div className={styles.row}>
-                <span className={styles.rowLabel}>UPI fee</span>
-                <span className={styles.rowValue}>{bpsToPercent(load.profile.upi_fee_bps)}%</span>
-              </div>
-              <div className={styles.editActions}>
-                <Button variant="secondary" onClick={() => setEditing(true)}>
-                  Edit
-                </Button>
-              </div>
-            </>
-          )}
+          <section className={styles.section}>
+            <h2 className={styles.sectionTitle}>Transactions by method</h2>
+            <MethodBreakdown rows={load.summary.by_method} />
+          </section>
 
-          {load.phase === 'ready' && editing && (
-            <form onSubmit={(e) => void onSave(e)}>
-              {saveError && <p className={styles.statusLine} data-kind="error">{saveError}</p>}
-              <Field label="Business name" name="name" required defaultValue={load.profile.name} />
-              <Field
-                label="Card fee (%)"
-                name="cardFee"
-                type="number"
-                step="0.01"
-                min={0}
-                max={100}
-                required
-                defaultValue={bpsToPercent(load.profile.card_fee_bps)}
-              />
-              <Field
-                label="UPI fee (%)"
-                name="upiFee"
-                type="number"
-                step="0.01"
-                min={0}
-                max={100}
-                required
-                defaultValue={bpsToPercent(load.profile.upi_fee_bps)}
-              />
-              <div className={styles.editActions}>
-                <Button type="submit" busy={saving}>
-                  {saving ? 'Saving…' : 'Save'}
-                </Button>
-                <Button type="button" variant="quiet" onClick={() => setEditing(false)}>
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          )}
-        </section>
-      </div>
+          <section className={styles.section}>
+            <h2 className={styles.sectionTitle}>Recent payments</h2>
+            {load.recent.length === 0 ? (
+              <p className={styles.empty}>No payments yet. Create one to get started.</p>
+            ) : (
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Created</th>
+                    <th>Status</th>
+                    <th className={styles.numeric}>Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {load.recent.map((payment) => (
+                    <tr
+                      key={payment.id}
+                      className={styles.row}
+                      onClick={() => void navigate(`/app/payments/${payment.id}`)}
+                    >
+                      <td className={styles.mono}>
+                        <Link to={`/app/payments/${payment.id}`} onClick={(e) => e.stopPropagation()}>
+                          {payment.id}
+                        </Link>
+                      </td>
+                      <td>{formatDate(payment.created_at)}</td>
+                      <td>
+                        <StatusTag status={payment.status} />
+                      </td>
+                      <td className={styles.numeric}>{formatMoney(payment.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        </>
+      )}
     </div>
   )
 }

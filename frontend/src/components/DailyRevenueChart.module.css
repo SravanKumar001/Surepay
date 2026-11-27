@@ -1,0 +1,160 @@
+.wrap {
+  margin-top: var(--space-4);
+}
+
+.readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4);
+  padding: var(--space-2) 0 var(--space-4);
+  font-size: 14px;
+  min-height: 20px;
+}
+
+.readoutDate {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.readoutItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+
+.readoutHint {
+  color: var(--ink-soft);
+}
+
+.svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.gridline {
+  stroke: var(--sage);
+  stroke-width: 1;
+}
+
+.axisLabel {
+  fill: var(--ink-soft);
+  font-size: 11px;
+  font-family: var(--font-sans);
+}
+
+.dayGroup {
+  outline: none;
+}
+
+.barGross {
+  fill: var(--olive-deep);
+  transition: opacity 120ms ease-out;
+}
+
+.barRefund {
+  transition: opacity 120ms ease-out;
+}
+
+.dayGroup:hover .barGross,
+.dayGroup:focus-visible .barGross {
+  opacity: 0.8;
+}
+
+.dayGroup:hover .barRefund,
+.dayGroup:focus-visible .barRefund {
+  opacity: 0.8;
+}
+
+.dayGroup:focus-visible {
+  outline: 2px solid var(--olive-deep);
+  outline-offset: 2px;
+}
+
+.legend {
+  display: flex;
+  gap: var(--space-6);
+  margin-top: var(--space-2);
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.swatchGross,
+.swatchRefund {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.swatchGross {
+  background: var(--olive-deep);
+}
+
+.swatchRefund {
+  background-color: var(--olive-muted);
+  background-image: repeating-linear-gradient(
+    45deg,
+    var(--linen) 0,
+    var(--linen) 1.5px,
+    transparent 1.5px,
+    transparent 4px
+  );
+}
+
+.tableDisclosure {
+  margin-top: var(--space-6);
+}
+
+.tableDisclosure summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--olive-deep);
+  width: fit-content;
+}
+
+.table {
+  width: 100%;
+  margin-top: var(--space-3);
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.table th {
+  text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-soft);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--olive-deep);
+}
+
+.table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--sage);
+}
+
+.numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
