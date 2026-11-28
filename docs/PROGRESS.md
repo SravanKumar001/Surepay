@@ -1,6 +1,6 @@
 # SurePay progress
 
-**Current:** Phase 10 in progress (Stage A of 3 complete). **Next:** Phase 10 Stage B (security and quality audit).
+**Current:** Phase 10 in progress (Stages A–B of 3 complete). **Next:** Phase 10 Stage C (final verification and release).
 
 | Phase | Status |
 |---|---|
@@ -14,7 +14,7 @@
 | 07 Fraud detection | Complete (2026-11-27) |
 | 08 Signed webhooks | Complete (2026-11-28) |
 | 09 Analytics | Complete (2026-11-28) |
-| 10 Hardening and release | In progress (Stage A done, 2026-11-28) |
+| 10 Hardening and release | In progress (Stages A–B done, 2026-11-28) |
 
 ## Phase 01 evidence
 
@@ -217,6 +217,23 @@
 
 **Blocker, as instructed to report rather than paper over:** no GUI browser or screenshot tool is available in this session (confirmed by searching this session's tool set), so "inspect desktop, tablet and mobile layouts" and "capture screenshots" could not be done. The responsive CSS above was written and reasoned through directly (the same breakpoints and stacking rules already proven across the existing pages), not verified by an actual rendered screenshot at any width. Flag this to the user if real visual QA is wanted before relying on it.
 
+## Phase 10 — Stage B (security and quality audit)
+
+Backend audit covered merchant isolation, authentication/authorization, idempotency/concurrency, webhook and secret handling, error handling and logging, and SQL injection, against every `*Repository.java` (21 files) and every `@RestController` (12 files).
+
+| Area | Result |
+|---|---|
+| Merchant isolation | Pass — every tenant-row read/write filters by `merchant_id`. The few `findById`-style lookups that don't are each correct by design: `PayerCheckoutService`'s session/link lookups (the unguessable id *is* the payer's only credential, per docs/ARCHITECTURE.md), `PaymentService`'s lookup of an attempt id it just generated in the same transaction, and the scheduled jobs (`UpiResolver`, `WebhookDeliveryWorker`) that claim rows globally by design and then re-scope every following query using the `merchant_id` read off the claimed row, never from a request. |
+| Authentication / authorization | Pass — every mapped endpoint calls `MerchantContext.require()`, `requireSession()` or `requireRole()`, except the payer-public `PayerCheckoutController` and `AuthController`'s register/login/refresh (both correctly unauthenticated). `RiskController` and `WebhookController`'s management/resend routes use `requireSession()` — matching docs/ARCHITECTURE.md's `S` vs `S K` table exactly, so an API key is refused everywhere the table says it should be. |
+| Idempotency / concurrency / financial consistency | Pass — `IdempotencyService.execute` wraps every money-moving or resource-creating write the architecture lists; `SELECT … FOR UPDATE` is taken before every payment/refund state change; `LedgerPostingService.post` is `@Transactional` with `REQUIRED` propagation, so it always joins (never outlives) the transaction it accompanies. |
+| Webhook and secret handling | Pass — `EncryptionKeyProvider` draws a fresh `SecureRandom` nonce per encryption (AES-256-GCM, 128-bit tag — no nonce reuse); a repo-wide grep found no secret, password, CVC or token anywhere near a log call, and no `System.out`/stack-trace printing anywhere; `WebhookHttpClientConfig`'s `SsrfGuard`-backed `DnsResolver` and `disableRedirectHandling()` are confirmed wired into the actual client `WebhookSender` uses, not dead code. |
+| Error handling and logging | Pass — unexpected exceptions are logged in full server-side but the client only ever receives the fixed, generic error shape; no stack trace or internal exception message crosses that boundary. |
+| SQL injection | Pass, one note — every dynamic query binds values with named parameters. `IdempotencyRepository.setLockTimeout` builds its `SET LOCAL lock_timeout = '…ms'` string by concatenation, which PostgreSQL requires (`SET` doesn't accept bind parameters over the wire protocol at all) — not a vulnerability, since the value is always the hardcoded 5 s constant from `IdempotencyService`, never request input. Left as is; noted here rather than "fixed" because there is nothing to change. |
+
+No critical or high-severity findings. Nothing required a code change.
+
+**Not covered in this stage:** a line-by-line WCAG 2.2 AA audit of every screen (no browser available to verify computed contrast or focus order against real rendering — see Stage A's blocker). One concrete accessibility regression *was* found and fixed while building Stage A's new `/app/developers` delivery-expand interaction: a table row used `onClick` with no keyboard equivalent, so a keyboard user could never expand a delivery's attempts. Replaced with a real `<button>` inside the cell (same "a real link/button for keyboard users" pattern docs/DESIGN.md already requires everywhere else), confirmed by a repo-wide grep that it was the only `<tr onClick>` in the codebase.
+
 ## Open items
 - No GitHub remote yet — needed for ROADMAP criterion 10.6 (CI actually green on GitHub Actions). The workflow file exists and its steps were run locally with the same commands.
 - Visual browser verification deferred — no GUI browser tool available in this session; verified instead via the live Compose stack over `curl` and via component tests. Flag this to the user if an actual screenshot/visual check is wanted.
@@ -250,3 +267,4 @@ None.
 - 2026-11-28: Phase 08 complete — the transactional-outbox event log, encrypted-and-rotatable webhook secrets, the SSRF-guarded signed delivery worker with its documented retry schedule and manual resend, and the new `/app/developers` console (API keys, webhook endpoints, event/delivery log); verified with real backend tests (86 total, 0 failures), frontend tests (21/21), and a live Docker Compose run against a real local receiver (via `host.docker.internal`) with the real, unmodified `@Scheduled` worker delivering automatically and the signature independently recomputed and matched in Python.
 - 2026-11-28: Phase 09 complete — date-ranged financial analytics (`/v1/analytics/summary`, `/v1/analytics/timeseries`) computed live from payments/attempts/refunds/ledger with Asia/Kolkata day boundaries, and the `/app` overview rebuilt as the analytics dashboard (figures row, hand-built SVG daily revenue chart with a table equivalent, method breakdown, recent payments); the business-profile editor moved to a new `/app/settings`. Verified with real backend tests (97 total, 0 failures, including a known-dataset reconciliation test and a 10,000-payment p95 benchmark: 40 ms summary / 15 ms timeseries against a 500 ms budget), frontend tests (24/24), and a live Docker Compose run (a Python script driving the real HTTP/CSRF flow end to end, plus grepping the built JS bundle for the new overview's rendered text, since no GUI browser is available in this session — see Phase 01's note).
 - 2026-11-28: Phase 10 Stage A complete — a public landing page, the merchant payment-link management screen and the instrument-blocklist UI (both deferred since Phases 05 and 07, both against existing APIs), a collapsible mobile nav drawer, and a fix for two undefined CSS spacing tokens found while auditing the stylesheets. Verified with frontend tests (25/25) and a live Docker Compose run of both new interfaces with real data; no GUI browser available in this session, so responsive layout at specific widths and actual screenshots are not verified — reported as a blocker rather than claimed.
+- 2026-11-28: Phase 10 Stage B complete — a full security and quality audit of merchant isolation, authentication/authorization, idempotency/concurrency, webhook and secret handling, error handling/logging and SQL injection across every backend repository and controller. No critical or high findings; one accessibility regression found and fixed (a keyboard-inaccessible table row in the new developer console, introduced earlier in this same phase).

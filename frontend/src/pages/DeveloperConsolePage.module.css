@@ -95,12 +95,19 @@
   vertical-align: middle;
 }
 
-.row {
-  cursor: pointer;
-}
-
 .row:hover {
   background: color-mix(in srgb, var(--sage) 40%, transparent);
+}
+
+.rowExpandButton {
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--olive-deep);
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .rowActions {

@@ -278,8 +278,17 @@ export function DeveloperConsolePage() {
                 <tbody>
                   {load.deliveries.map((delivery) => (
                     <Fragment key={delivery.id}>
-                      <tr className={styles.row} onClick={() => void onExpandDelivery(delivery.id)}>
-                        <td className={styles.mono}>{delivery.id}</td>
+                      <tr className={styles.row}>
+                        <td className={styles.mono}>
+                          <button
+                            type="button"
+                            className={styles.rowExpandButton}
+                            aria-expanded={expandedDelivery?.id === delivery.id}
+                            onClick={() => void onExpandDelivery(delivery.id)}
+                          >
+                            {delivery.id}
+                          </button>
+                        </td>
                         <td className={styles.mono}>{delivery.event_id}</td>
                         <td>
                           <StatusTag status={delivery.status} />
