@@ -1,6 +1,6 @@
 # SurePay progress
 
-**Current:** Phase 10 in progress (Stages A–B of 3 complete). **Next:** Phase 10 Stage C (final verification and release).
+**Current:** Phase 10 Stages A, B and C done. **Blocked on:** criterion 10.6 (needs a GitHub remote and a push the user approves) and full visual/WCAG verification (needs a GUI browser, unavailable in this session) — see Stage C below. Not marking Phase 10 "complete" while these remain unverified.
 
 | Phase | Status |
 |---|---|
@@ -14,7 +14,7 @@
 | 07 Fraud detection | Complete (2026-11-27) |
 | 08 Signed webhooks | Complete (2026-11-28) |
 | 09 Analytics | Complete (2026-11-28) |
-| 10 Hardening and release | In progress (Stages A–B done, 2026-11-28) |
+| 10 Hardening and release | Stages A–C done; blocked on 10.6 and full visual QA (2026-11-28) |
 
 ## Phase 01 evidence
 
@@ -234,14 +234,38 @@ No critical or high-severity findings. Nothing required a code change.
 
 **Not covered in this stage:** a line-by-line WCAG 2.2 AA audit of every screen (no browser available to verify computed contrast or focus order against real rendering — see Stage A's blocker). One concrete accessibility regression *was* found and fixed while building Stage A's new `/app/developers` delivery-expand interaction: a table row used `onClick` with no keyboard equivalent, so a keyboard user could never expand a delivery's attempts. Replaced with a real `<button>` inside the cell (same "a real link/button for keyboard users" pattern docs/DESIGN.md already requires everywhere else), confirmed by a repo-wide grep that it was the only `<tr onClick>` in the codebase.
 
+## Phase 10 — Stage C (final verification and release)
+
+**README added** (there was none before this phase) — quickstart, architecture diagram, local-dev instructions, test commands and a five-minute demo walkthrough. Verifying it uncovered a real bug: a genuine `git clone` of this repository into a scratch directory, then following the README's own `docker compose up --build` exactly, failed the backend image build with `./mvnw: not found`. The cause: this machine's global `core.autocrlf=true` plus no `.gitattributes` let git rewrite `backend/mvnw`'s shebang line to `#!/bin/sh\r` on checkout, which `/bin/sh` inside the Linux build cannot resolve — a problem for any Windows clone with the common Git-for-Windows installer default, not unique to this machine. Fixed with a `.gitattributes` pinning `backend/mvnw` (and `*.sh`) to `eol=lf`; re-cloned and re-ran the exact same quickstart, which then built and reached all four containers healthy.
+
+**10.1 (fresh clone → working product via the README):** Pass, verified as above — a literal `git clone` into `%TEMP%`, `cp .env.example .env`, `docker compose up --build`, all four services healthy, the SPA and `/api/actuator/health` both responding.
+
+**10.2 (full end-to-end: register → key → checkout → refund → ledger → webhook → analytics):** Pass, run against that same fresh clone with real HTTP calls, not mocked:
+- Registered a merchant, created an API key, and used the **key** (bearer auth) to create a ₹2,500.00 checkout session.
+- Paid it through the public hosted-checkout API with a test card → session `completed`.
+- Refunded ₹500.00 of it.
+- `GET /v1/balance` = 1,950.00 (2,450.00 net of the ₹50.00 fee, minus the ₹500.00 refund) — reconciles exactly against the ledger transactions returned for that payment.
+- Registered a webhook endpoint, confirmed a second payment, and received a real signed delivery at a local receiver within one scheduler tick; the signature was independently recomputed in Python and matched.
+- `GET /v1/analytics/summary` for the day: gross ₹2,800.00, refunds ₹500.00, fees ₹56.00, net ₹2,244.00, 2 successful payments — each figure reconciles exactly against the ledger and payment totals above.
+- Backend logs over the whole run contained no card numbers, secrets or unexpected exceptions.
+
+**10.3 (no open high/critical findings):** Pass — see Stage B; none were found.
+
+**10.4 (WCAG 2.2 AA on all screens):** Partial / blocked. One real keyboard-accessibility regression was found and fixed in Stage B. Beyond that, this session has no GUI browser to check computed contrast, focus order or responsive behaviour against actual rendering (confirmed again by searching this session's tool set) — the same blocker already recorded for every phase since Phase 01. Not claiming full WCAG compliance; `docs/DESIGN.md`'s token-level contrast table (already measured) and the jsx-a11y ESLint ruleset (passing, zero violations) are the only evidence available without one.
+
+**10.5 (all NFRs verified):** NFR-1 Consistency, NFR-2 Idempotency, NFR-3 Isolation and NFR-4 Security — verified in Stage B's audit. NFR-5 Performance — verified in Phase 09 (10,000-payment benchmark, 40 ms / 15 ms against a 500 ms budget). NFR-6 Accessibility — partial, per 10.4 above.
+
+**10.6 (CI green on GitHub Actions):** Blocked — this repository has no remote (`git remote -v` is empty) and nothing has been pushed anywhere. `.github/workflows/ci.yml` exists and mirrors exactly the commands run locally throughout this project (`mvnw verify`; `npm run lint/typecheck/test/build`; a Compose health check), so it is expected to pass, but that is not evidence of it actually running green on GitHub. Creating a remote and pushing are actions this agent does not take without the user's explicit instruction, since they are externally visible; the user's own brief for this phase anticipated exactly this ("do not claim success without evidence").
+
+**Verification:** backend `mvnw verify` — 92 tests (80 integration against real PostgreSQL/Redis, 12 unit), 0 failures; frontend lint, typecheck, build and tests (25/25); the live fresh-clone Docker Compose run described above.
+
 ## Open items
-- No GitHub remote yet — needed for ROADMAP criterion 10.6 (CI actually green on GitHub Actions). The workflow file exists and its steps were run locally with the same commands.
-- Visual browser verification deferred — no GUI browser tool available in this session; verified instead via the live Compose stack over `curl` and via component tests. Flag this to the user if an actual screenshot/visual check is wanted.
-- No merchant-side payment-links management UI yet (see Phase 05 Decisions) — `/app/links` arrives once that screen exists.
-- No instrument-blocklist form in the dashboard yet (see Phase 07 Decisions) — the API fully supports it; the UI covers blocking by email.
+- No GitHub remote yet — needed for ROADMAP criterion 10.6 (CI actually green on GitHub Actions). The workflow file exists and its steps were run locally with the same commands, and against a genuine fresh clone (Phase 10 Stage C).
+- Full WCAG 2.2 AA / visual browser verification deferred — no GUI browser tool available in this session; verified instead via the live Compose stack over `curl`, component tests, and the jsx-a11y ESLint ruleset. Flag this to the user if an actual screenshot/visual check is wanted.
 
 ## Blockers
-None.
+- **10.6 (CI green on GitHub Actions)** — needs a GitHub remote and a push the user approves; neither exists yet. Not attempted without that approval.
+- **10.4/NFR-6 (full WCAG 2.2 AA audit)** — needs a GUI browser this session does not have; see the open item above.
 
 ### Resolved: frontend test runner regression (fixed 2026-11-27)
 `npm run test` failed all three component test files with "Vitest failed to find the current suite", raised from `src/test-setup.ts`'s top-level `afterEach`.
@@ -268,3 +292,4 @@ None.
 - 2026-11-28: Phase 09 complete — date-ranged financial analytics (`/v1/analytics/summary`, `/v1/analytics/timeseries`) computed live from payments/attempts/refunds/ledger with Asia/Kolkata day boundaries, and the `/app` overview rebuilt as the analytics dashboard (figures row, hand-built SVG daily revenue chart with a table equivalent, method breakdown, recent payments); the business-profile editor moved to a new `/app/settings`. Verified with real backend tests (97 total, 0 failures, including a known-dataset reconciliation test and a 10,000-payment p95 benchmark: 40 ms summary / 15 ms timeseries against a 500 ms budget), frontend tests (24/24), and a live Docker Compose run (a Python script driving the real HTTP/CSRF flow end to end, plus grepping the built JS bundle for the new overview's rendered text, since no GUI browser is available in this session — see Phase 01's note).
 - 2026-11-28: Phase 10 Stage A complete — a public landing page, the merchant payment-link management screen and the instrument-blocklist UI (both deferred since Phases 05 and 07, both against existing APIs), a collapsible mobile nav drawer, and a fix for two undefined CSS spacing tokens found while auditing the stylesheets. Verified with frontend tests (25/25) and a live Docker Compose run of both new interfaces with real data; no GUI browser available in this session, so responsive layout at specific widths and actual screenshots are not verified — reported as a blocker rather than claimed.
 - 2026-11-28: Phase 10 Stage B complete — a full security and quality audit of merchant isolation, authentication/authorization, idempotency/concurrency, webhook and secret handling, error handling/logging and SQL injection across every backend repository and controller. No critical or high findings; one accessibility regression found and fixed (a keyboard-inaccessible table row in the new developer console, introduced earlier in this same phase).
+- 2026-11-28: Phase 10 Stage C complete — added the project's README (none existed before); verifying it against a genuine fresh clone found and fixed a real cross-platform bug (`backend/mvnw` losing its shebang to a CRLF rewrite on this machine's git settings, breaking the Docker build — fixed with `.gitattributes`). Ran the full register → API key → checkout → payment → refund → ledger → webhook → analytics workflow against that fresh clone with real HTTP calls, every figure reconciling. Backend 92/92, frontend 25/25, both clean. Phase 10 is not being marked complete: criterion 10.6 needs a GitHub remote and a user-approved push that don't exist yet, and full WCAG 2.2 AA verification needs a GUI browser this session doesn't have — both recorded as open blockers rather than skipped silently.
