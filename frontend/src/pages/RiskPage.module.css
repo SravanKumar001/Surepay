@@ -28,7 +28,7 @@
 }
 
 .section {
-  margin-top: var(--space-10);
+  margin-top: var(--space-8);
 }
 
 .sectionTitle {
@@ -52,7 +52,7 @@
   background: var(--white);
   border: 1px solid var(--sage);
   border-radius: var(--radius-panel);
-  padding: var(--space-5);
+  padding: var(--space-4);
 }
 
 .ruleHead {
@@ -134,5 +134,6 @@
 
 .reviewActions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
 }

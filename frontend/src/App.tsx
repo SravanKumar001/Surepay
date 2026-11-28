@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { BrowserRouter, Route, Routes } from 'react-router'
+import { LandingPage } from './pages/LandingPage'
 import { AuthProvider } from './auth/AuthContext'
 import { ProtectedRoute, AnonymousRoute } from './auth/ProtectedRoute'
 import { AppLayout } from './components/AppLayout'
@@ -10,6 +11,7 @@ import { PaymentsListPage } from './pages/PaymentsListPage'
 import { PaymentDetailPage } from './pages/PaymentDetailPage'
 import { LedgerPage } from './pages/LedgerPage'
 import { RefundsListPage } from './pages/RefundsListPage'
+import { PaymentLinksPage } from './pages/PaymentLinksPage'
 import { RiskPage } from './pages/RiskPage'
 import { DeveloperConsolePage } from './pages/DeveloperConsolePage'
 import { CheckoutPage } from './pages/CheckoutPage'
@@ -20,7 +22,7 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <Routes>
-          <Route path="/" element={<Navigate to="/app" replace />} />
+          <Route path="/" element={<LandingPage />} />
           <Route
             path="/login"
             element={
@@ -73,6 +75,16 @@ export default function App() {
               <ProtectedRoute>
                 <AppLayout>
                   <RefundsListPage />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/app/links"
+            element={
+              <ProtectedRoute>
+                <AppLayout>
+                  <PaymentLinksPage />
                 </AppLayout>
               </ProtectedRoute>
             }

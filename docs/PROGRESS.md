@@ -1,6 +1,6 @@
 # SurePay progress
 
-**Current:** Phase 09 complete. **Next:** Phase 10 (Hardening and release) — not started until instructed.
+**Current:** Phase 10 in progress (Stage A of 3 complete). **Next:** Phase 10 Stage B (security and quality audit).
 
 | Phase | Status |
 |---|---|
@@ -14,7 +14,7 @@
 | 07 Fraud detection | Complete (2026-11-27) |
 | 08 Signed webhooks | Complete (2026-11-28) |
 | 09 Analytics | Complete (2026-11-28) |
-| 10 Hardening and release | Not started |
+| 10 Hardening and release | In progress (Stage A done, 2026-11-28) |
 
 ## Phase 01 evidence
 
@@ -205,6 +205,18 @@
 - **The timeseries endpoint always returns one point per calendar day in the range, including days with zero activity**, rather than omitting them — this is what 09.2 means by "empty ranges are correct": a quiet day is a zero, never a gap or an error.
 - **No new dependency**: both endpoints use the existing `JdbcClient`/`JdbcTemplate` and Java's `java.time` — no charting, date-range-picker or aggregation library was added, matching docs/AGENTS.md's "add a dependency only when the standard library and current dependencies can't do the job reasonably."
 
+## Phase 10 — Stage A (premium UI transformation, deferred interfaces)
+
+**What exists now:** a public landing page at `/` (brand statement, capability list, sign-in/register entry points, the sandbox note repeated as everywhere else); `/app/links`, the merchant-side payment-link management screen (create, list, deactivate/reactivate, copy the public URL, see successful count and total — all against the existing `/v1/payment_links` API from Phase 05, which had no UI until now); an instrument-blocklist form and a one-click "Block instrument" action on each review row in `/app/risk` (against the existing `POST /v1/risk/blocklist` with `kind: "instrument"` from Phase 07); a collapsible mobile/tablet navigation drawer in `AppLayout` replacing the cramped horizontal nav row that eight top-level sections had outgrown.
+
+**Audit finding fixed as part of this pass:** `RiskPage.module.css` and `DeveloperConsolePage.module.css` (written in Phases 07–08) referenced `var(--space-10)` and `var(--space-5)` — neither is in `docs/DESIGN.md`'s spacing scale or `tokens.css`, so those margins/padding silently resolved to nothing. Replaced with the nearest defined tokens (`--space-8`, `--space-4`). A repo-wide grep confirmed these were the only two undefined custom properties in use.
+
+**What did not change:** the rest of the dashboard (`AppHome`, `PaymentsListPage`, `PaymentDetailPage`, `LedgerPage`, `RefundsListPage`, `SettingsPage`, `DeveloperConsolePage`, hosted checkout) already follows `docs/DESIGN.md` — it was built against that system from Phase 00 onward, not retrofitted later — and a review found no generic-template patterns, card grids, gradients or glassmorphism to remove. Given the scope of hand-redesigning every screen against a budget this session does not have, effort went to the concrete gaps (missing screens, the two deferred interfaces, the broken tokens, the nav drawer) rather than a subjective pass over already-compliant pages.
+
+**Verification:** frontend lint, typecheck, build and tests (25/25, up from 24) all pass; a live Docker Compose run confirmed both new interfaces end to end — created a payment link and listed it back with real data, confirmed a real payment then blocked its instrument by attempt id — and the built bundle contains both new pages' rendered text. No backend change was needed (both endpoints already existed).
+
+**Blocker, as instructed to report rather than paper over:** no GUI browser or screenshot tool is available in this session (confirmed by searching this session's tool set), so "inspect desktop, tablet and mobile layouts" and "capture screenshots" could not be done. The responsive CSS above was written and reasoned through directly (the same breakpoints and stacking rules already proven across the existing pages), not verified by an actual rendered screenshot at any width. Flag this to the user if real visual QA is wanted before relying on it.
+
 ## Open items
 - No GitHub remote yet — needed for ROADMAP criterion 10.6 (CI actually green on GitHub Actions). The workflow file exists and its steps were run locally with the same commands.
 - Visual browser verification deferred — no GUI browser tool available in this session; verified instead via the live Compose stack over `curl` and via component tests. Flag this to the user if an actual screenshot/visual check is wanted.
@@ -237,3 +249,4 @@ None.
 - 2026-11-27: Phase 07 complete — deterministic fraud rules (amount, attempt/decline velocity, blocklist) evaluated before every confirm, the always-blocked test instrument, a safe/fraud review queue, and the new `/app/risk` dashboard; verified with real backend tests (71 total, 0 failures, including the deliberate-violation module boundary check), frontend tests (19/19), and a live Docker Compose run of a block (zero ledger entries), a flag (payment still succeeds, assessment queued for review), a review action, and a rejected API-key call, all through nginx.
 - 2026-11-28: Phase 08 complete — the transactional-outbox event log, encrypted-and-rotatable webhook secrets, the SSRF-guarded signed delivery worker with its documented retry schedule and manual resend, and the new `/app/developers` console (API keys, webhook endpoints, event/delivery log); verified with real backend tests (86 total, 0 failures), frontend tests (21/21), and a live Docker Compose run against a real local receiver (via `host.docker.internal`) with the real, unmodified `@Scheduled` worker delivering automatically and the signature independently recomputed and matched in Python.
 - 2026-11-28: Phase 09 complete — date-ranged financial analytics (`/v1/analytics/summary`, `/v1/analytics/timeseries`) computed live from payments/attempts/refunds/ledger with Asia/Kolkata day boundaries, and the `/app` overview rebuilt as the analytics dashboard (figures row, hand-built SVG daily revenue chart with a table equivalent, method breakdown, recent payments); the business-profile editor moved to a new `/app/settings`. Verified with real backend tests (97 total, 0 failures, including a known-dataset reconciliation test and a 10,000-payment p95 benchmark: 40 ms summary / 15 ms timeseries against a 500 ms budget), frontend tests (24/24), and a live Docker Compose run (a Python script driving the real HTTP/CSRF flow end to end, plus grepping the built JS bundle for the new overview's rendered text, since no GUI browser is available in this session — see Phase 01's note).
+- 2026-11-28: Phase 10 Stage A complete — a public landing page, the merchant payment-link management screen and the instrument-blocklist UI (both deferred since Phases 05 and 07, both against existing APIs), a collapsible mobile nav drawer, and a fix for two undefined CSS spacing tokens found while auditing the stylesheets. Verified with frontend tests (25/25) and a live Docker Compose run of both new interfaces with real data; no GUI browser available in this session, so responsive layout at specific widths and actual screenshots are not verified — reported as a blocker rather than claimed.

@@ -13,11 +13,22 @@
   border-right: 1px solid var(--sage);
 }
 
+.sidebarHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .wordmark {
   font-family: var(--font-serif);
-  font-size: 20px;
+  font-size: 21px;
+  letter-spacing: 0.01em;
   color: var(--ink);
   padding: 0 var(--space-3);
+}
+
+.menuToggle {
+  display: none;
 }
 
 .navList {
@@ -33,19 +44,23 @@
   display: block;
   padding: var(--space-2) var(--space-3);
   border-left: 2px solid transparent;
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
   color: var(--ink-soft);
   text-decoration: none;
   font-size: 14px;
   font-weight: 500;
+  transition: color 150ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out;
 }
 
 .navLink:hover {
   color: var(--ink);
+  background: color-mix(in srgb, var(--sage) 45%, transparent);
 }
 
 .navLinkActive {
   color: var(--olive-deep);
   border-left-color: var(--olive-deep);
+  background: color-mix(in srgb, var(--sage) 35%, transparent);
 }
 
 .account {
@@ -92,17 +107,61 @@
 
   .sidebar {
     width: auto;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
     border-right: none;
     border-bottom: 1px solid var(--sage);
     padding: var(--space-3) var(--space-4);
+    position: relative;
+  }
+
+  .menuToggle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    background: var(--white);
+    border: 1px solid var(--olive-muted);
+    border-radius: var(--radius-control);
+    padding: var(--space-1) var(--space-3);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink);
+    cursor: pointer;
+    min-height: 36px;
+  }
+
+  .menuToggleMark {
+    width: 8px;
+    height: 8px;
+    border-right: 1.5px solid var(--ink-soft);
+    border-bottom: 1.5px solid var(--ink-soft);
+    transform: rotate(45deg) translateY(-1px);
   }
 
   .navList {
-    margin: 0;
-    flex-direction: row;
+    display: none;
+    margin: var(--space-2) 0 0;
+    position: absolute;
+    top: 100%;
+    left: var(--space-4);
+    right: var(--space-4);
+    z-index: 10;
+    background: var(--white);
+    border: 1px solid var(--sage);
+    border-radius: var(--radius-panel);
+    padding: var(--space-2);
+    box-shadow: 0 8px 24px rgb(31 36 24 / 0.12);
+  }
+
+  .navListOpen {
+    display: flex;
+  }
+
+  .navLink {
+    border-left: none;
+    border-radius: var(--radius-control);
+  }
+
+  .navLinkActive {
+    border-left: none;
   }
 
   .account {

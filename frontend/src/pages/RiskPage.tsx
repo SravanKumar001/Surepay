@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import {
   addBlocklistEmail,
+  addBlocklistInstrument,
   deleteBlocklistEntry,
   listBlocklist,
   listRiskAssessments,
@@ -72,6 +73,23 @@ export function RiskPage() {
     }
   }
 
+  async function onAddInstrument(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const attemptId = (form.get('attempt_id') as string).trim()
+    setAddingBlocklist(true)
+    setBlocklistError(null)
+    try {
+      await addBlocklistInstrument(attemptId)
+      await reload()
+      event.currentTarget.reset()
+    } catch (error) {
+      setBlocklistError(error instanceof ApiError ? error.message : 'Could not add this entry.')
+    } finally {
+      setAddingBlocklist(false)
+    }
+  }
+
   async function onDeleteBlocklist(id: string) {
     await deleteBlocklistEntry(id)
     await reload()
@@ -80,6 +98,11 @@ export function RiskPage() {
   async function onReview(id: string, status: 'safe' | 'fraud') {
     await reviewAssessment(id, status)
     await onReviewFilterChange(reviewFilter)
+  }
+
+  async function onQuickBlockInstrument(attemptId: string) {
+    await addBlocklistInstrument(attemptId)
+    await reload()
   }
 
   return (
@@ -116,6 +139,17 @@ export function RiskPage() {
               )}
               <Field label="Block a customer email" name="email" type="email" required placeholder="name@example.com" />
               <Button type="submit" busy={addingBlocklist}>
+                {addingBlocklist ? 'Adding…' : 'Add'}
+              </Button>
+            </form>
+            <form className={styles.addForm} onSubmit={(e) => void onAddInstrument(e)}>
+              <Field
+                label="Block an instrument by attempt ID"
+                name="attempt_id"
+                required
+                placeholder="att_…"
+              />
+              <Button type="submit" variant="secondary" busy={addingBlocklist}>
                 {addingBlocklist ? 'Adding…' : 'Add'}
               </Button>
             </form>
@@ -187,16 +221,21 @@ export function RiskPage() {
                       <td>{formatDate(a.created_at)}</td>
                       <td>{a.review_status ?? '—'}</td>
                       <td>
-                        {a.review_status === 'open' && (
-                          <div className={styles.reviewActions}>
-                            <Button variant="secondary" onClick={() => void onReview(a.id, 'safe')}>
-                              Mark safe
-                            </Button>
-                            <Button variant="quiet" onClick={() => void onReview(a.id, 'fraud')}>
-                              Mark fraudulent
-                            </Button>
-                          </div>
-                        )}
+                        <div className={styles.reviewActions}>
+                          {a.review_status === 'open' && (
+                            <>
+                              <Button variant="secondary" onClick={() => void onReview(a.id, 'safe')}>
+                                Mark safe
+                              </Button>
+                              <Button variant="quiet" onClick={() => void onReview(a.id, 'fraud')}>
+                                Mark fraudulent
+                              </Button>
+                            </>
+                          )}
+                          <Button variant="quiet" onClick={() => void onQuickBlockInstrument(a.attempt_id)}>
+                            Block instrument
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))}
