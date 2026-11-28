@@ -1,0 +1,7 @@
+# The Maven wrapper's Unix shell script must keep LF line endings on
+# every checkout, regardless of a clone's core.autocrlf setting: a CRLF
+# shebang line ("#!/bin/sh\r") is not found by /bin/sh inside the Linux
+# Docker build. Found via a literal fresh-clone test for docs/ROADMAP.md
+# Phase 10 criterion 10.1.
+backend/mvnw text eol=lf
+*.sh text eol=lf
